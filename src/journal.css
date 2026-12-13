@@ -1,3 +1,9 @@
+.wishline {
+  padding: 7px 11px;
+  border-left: 3px solid var(--jade);
+  background: #f1edda;
+  font-size: 13px;
+}
 .journal {
   font-size: 13px;
 }

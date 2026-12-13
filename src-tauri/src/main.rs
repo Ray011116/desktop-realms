@@ -650,11 +650,15 @@ fn panel(app: &AppHandle, open: bool) -> Result<(), String> {
     }
     v.panel_open = open;
     if open {
+        #[cfg(feature = "smoke")]
+        smoke::position_panel(app, &w)?;
+        #[cfg(not(feature = "smoke"))]
         if w.current_monitor().ok().flatten().is_none() {
             w.center().map_err(|e| e.to_string())?
         }
         w.show().map_err(|e| e.to_string())?;
         w.unminimize().map_err(|e| e.to_string())?;
+        #[cfg(not(feature = "smoke"))]
         w.set_focus().map_err(|e| e.to_string())?;
     } else {
         w.destroy().map_err(|e| e.to_string())?;
@@ -720,6 +724,7 @@ fn action(app: &AppHandle, id: &str) -> Result<(), String> {
             v.paused = false;
             v.speed = 1;
             v.prefs = Preferences::default();
+            #[cfg(not(feature = "smoke"))]
             if let Some(w) = app.get_webview_window("panel") {
                 w.center().map_err(|e| e.to_string())?;
             }
@@ -885,6 +890,8 @@ fn main() {
             }
             tray(a)?;
             change(a, view, true)?;
+            #[cfg(feature = "smoke")]
+            smoke::position_panel(a, &a.get_webview_window("panel").unwrap())?;
             a.get_webview_window("panel").unwrap().show()?;
             #[cfg(feature = "smoke")]
             smoke::start(a.clone());

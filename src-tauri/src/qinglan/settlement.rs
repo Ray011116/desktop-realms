@@ -72,6 +72,7 @@ impl Qinglan {
         next.retired = std::mem::take(&mut self.retired);
         next.chief = 0;
         next.offices(tick);
+        next.aspirations();
         *self = next;
     }
     fn census(&mut self, tick: u64) -> Option<String> {

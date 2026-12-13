@@ -40,6 +40,13 @@ export function Journal({
   );
   return (
     <section className="journal">
+      {d?.life?.wish?.goal && (
+        <div className="wishline">
+          <b>{d.life.wish.temperament}</b>　心愿 · {d.life.wish.goal}　
+          {d.life.wish.progress} / {d.life.wish.limit}　
+          <small>已如愿 {d.life.wish.fulfilled} 次</small>
+        </div>
+      )}
       {guild ? (
         d && member ? (
           <div className="personal">

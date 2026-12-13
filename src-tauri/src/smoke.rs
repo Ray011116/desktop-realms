@@ -1,6 +1,39 @@
 //! Opt-in Windows smoke build. Drive this app's own controls with an in-memory database.
 use super::*;
 use std::thread::sleep;
+pub fn position_panel(app: &AppHandle, window: &tauri::WebviewWindow) -> Result<(), String> {
+    let primary = app.primary_monitor().map_err(|e| e.to_string())?;
+    let screens = app.available_monitors().map_err(|e| e.to_string())?;
+    let monitor = screens
+        .iter()
+        .find(|s| {
+            primary
+                .as_ref()
+                .is_some_and(|p| p.position() != s.position())
+        })
+        .or(primary.as_ref())
+        .ok_or("missing screen")?;
+    let work = monitor.work_area();
+    let width = (work.size.width - 48).min(1100);
+    window
+        .set_position(tauri::PhysicalPosition::new(
+            work.position.x + 24,
+            work.position.y + 40,
+        ))
+        .map_err(|e| e.to_string())?;
+    window
+        .set_size(tauri::PhysicalSize::new(
+            width,
+            900_u32.min(work.size.height - 120),
+        ))
+        .map_err(|e| e.to_string())?;
+    println!(
+        "Panel on {:?} {:?}",
+        monitor.name(),
+        window.outer_position()
+    );
+    Ok(())
+}
 use windows_sys::Win32::{
     Foundation::POINT,
     UI::WindowsAndMessaging::{

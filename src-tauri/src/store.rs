@@ -71,6 +71,9 @@ pub fn decode(data: &str, seed: u32) -> Result<Save, String> {
         }
         w.ruleset_version = 3;
     }
+    for region in &mut w.state.regions {
+        region.aspirations()
+    }
     if w.state.seed != seed || !w.compatible() || !w.state.valid() {
         return Err("存档不兼容，未覆盖原数据".into());
     }

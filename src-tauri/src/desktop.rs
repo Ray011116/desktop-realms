@@ -123,6 +123,17 @@ fn is_fullscreen(m: &Monitor) -> bool {
 pub fn measure(app: &AppHandle, p: &Preferences) -> Result<Layout, String> {
     let monitors = app.available_monitors().map_err(|e| e.to_string())?;
     let primary = app.primary_monitor().map_err(|e| e.to_string())?;
+    #[cfg(feature = "smoke")]
+    let m = monitors
+        .iter()
+        .find(|m| {
+            primary
+                .as_ref()
+                .is_some_and(|p| p.position() != m.position())
+        })
+        .or(primary.as_ref())
+        .ok_or("找不到测试显示器")?;
+    #[cfg(not(feature = "smoke"))]
     let m = monitors
         .iter()
         .find(|m| id(m) == p.monitor)

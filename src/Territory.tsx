@@ -773,6 +773,7 @@ export function Floating({
                     <strong>
                       {d.name} · {v.fantasy ? d.life?.office : rank(d)} ·{" "}
                       {d.life?.away ? "历练" : d.task}
+                      {d.life?.wish?.goal && " · 想" + d.life.wish.goal}
                     </strong>
                     {camera.track !== null && d.life && (
                       <button

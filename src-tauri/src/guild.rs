@@ -175,6 +175,9 @@ impl Rules for Guild {
 }
 impl Guild {
     pub fn prepare(&mut self, week: u64) {
+        self.volunteer(week, &[usize::MAX; 9], &[0; 9])
+    }
+    pub fn volunteer(&mut self, week: u64, interests: &[usize; 9], drive: &[u32; 9]) {
         self.party.clear();
         self.changes.clear();
         for (i, m) in self.members.iter_mut().enumerate() {
@@ -205,21 +208,25 @@ impl Guild {
                 }
                 let roll = self.draw(12);
                 let m = &self.members[i];
-                let score = roll
-                    + 15 * u32::from(slot.is_some_and(|c| m.covers(c)))
-                    + self.preference(i) * 5
-                    + self
-                        .party
-                        .iter()
-                        .map(|&j| u32::from(self.pairs[i][j] >= 3))
-                        .sum::<u32>()
-                    + if self.focus == 2 && m.experience < 18 {
-                        10
+                let score =
+                    roll + if interests[i] == self.quest {
+                        drive[i]
                     } else {
                         0
-                    }
-                    + 20
-                    - m.fatigue.min(4) * if self.focus == 1 { 5 } else { 3 };
+                    } + 15 * u32::from(slot.is_some_and(|c| m.covers(c)))
+                        + self.preference(i) * 5
+                        + self
+                            .party
+                            .iter()
+                            .map(|&j| u32::from(self.pairs[i][j] >= 3))
+                            .sum::<u32>()
+                        + if self.focus == 2 && m.experience < 18 {
+                            10
+                        } else {
+                            0
+                        }
+                        + 20
+                        - m.fatigue.min(4) * if self.focus == 1 { 5 } else { 3 };
                 candidates.push((score, i));
             }
             self.party.push(candidates.into_iter().max().unwrap().1);

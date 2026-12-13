@@ -12,6 +12,7 @@ pub mod cultivation;
 mod evolution;
 mod settlement;
 mod society;
+mod wish;
 
 #[derive(Debug, PartialEq, Clone, Copy, Serialize, Deserialize)]
 enum Task {
@@ -350,14 +351,24 @@ impl Rules for Qinglan {
             }
             let was_yielded = d.yielded;
             let promise = d.pledged;
+            let uid = d.life.uid;
+            let wish = &mut d.life.wish;
+            wish.init(self.land.seed, uid, false, &d.life.nature);
+            let achieved = matches!((wish.route, d.task), (0, 浇田) | (2, 送药)) && d.carrying
+                || wish.route == 1 && d.task == 研读
+                || wish.route == 3 && d.task == 炼丹 && self.herbs > 0;
             let result = match d.task {
-                采药 if self.water > 0 => {
+                采药 if self.water > 0 && self.herbs < 5 => {
                     self.water -= 1;
                     d.carrying = true;
                     "采得一株青芝，田水减少一份。"
                 }
                 送药 if d.carrying => {
-                    self.herbs += 1;
+                    if self.herbs < 5 {
+                        self.herbs += 1;
+                    } else {
+                        self.pills += 1;
+                    }
                     d.carrying = false;
                     "把一株青芝交到了药庐。"
                 }
@@ -392,6 +403,7 @@ impl Rules for Qinglan {
                 打坐 => "在云台行完一轮吐纳。",
                 _ => "此行未能如愿，重新安排去处。",
             };
+            let wish = &mut d.life.wish;
             let breakthrough = d.task == 闭关 && d.founded;
             let mut log = |text: String, milestone: bool| {
                 let entries = if milestone {
@@ -416,6 +428,11 @@ impl Rules for Qinglan {
                 d.task == 闭关 && (d.founded || d.yielded != was_yielded),
             );
             let duty = if d.life.uid == 0 { i } else { d.life.duty };
+            if achieved {
+                if let Some(msg) = wish.record(self.land.seed, uid, false, &d.life.nature) {
+                    log(msg, true)
+                }
+            }
             if !promise
                 && !d.founded
                 && d.task == 打坐
@@ -450,8 +467,8 @@ impl Rules for Qinglan {
                 d.energy = d.energy.saturating_sub(1)
             }
             let (next, why) = match duty {
-                0 if d.carrying => (送药, "青芝已经采下，要趁新鲜送到药庐。"),
-                1 if d.carrying => (浇田, "水已经挑好，先送到灵田。"),
+                _ if d.carrying && d.task == 采药 => (送药, "青芝已经采下，要趁新鲜送到药庐。"),
+                _ if d.carrying && d.task == 取水 => (浇田, "水已经挑好，先送到灵田。"),
                 _ if d.energy == 0 => (小憩, "精力耗尽，先回居舍歇息。"),
                 _ if d.founded
                     && d.life.stage < 7
@@ -472,6 +489,28 @@ impl Rules for Qinglan {
                     && (d.life.uid == 0 || d.life.age >= 28) =>
                 {
                     (闭关, "炼气圆满，泉水和丹药都有余，去云台闭关。")
+                }
+                _ if uid != 0
+                    && roll(self.land.seed, tick + u64::from(uid) * 13) % 10 < 3
+                    && wish.route == 0
+                    && self.water < 5
+                    && self.spring > 0 =>
+                {
+                    (取水, "想护住这一季的药田，先去挑水。")
+                }
+                _ if uid != 0 && wish.route == 1 && d.task != 研读 && duty >= 2 => {
+                    (研读, "照自己的心愿，去经阁补完心法。")
+                }
+                _ if uid != 0
+                    && wish.route == 2
+                    && self.water > 1
+                    && self.herbs < 4
+                    && tick.is_multiple_of(3) =>
+                {
+                    (采药, "想给药庐多送一株青芝。")
+                }
+                _ if uid != 0 && wish.route == 3 && self.herbs > 0 && tick.is_multiple_of(3) => {
+                    (炼丹, "想为同门备下护脉丹。")
                 }
                 0 if self.water > 0 && self.herbs < 5 => (采药, "田里有水，药庐也还放得下新药。"),
                 1 if self.water < 5 && self.spring > 0 => {

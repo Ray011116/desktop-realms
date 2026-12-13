@@ -48,6 +48,13 @@ export type Land = {
   boon_until: number;
 };
 export type Life = {
+  wish?: {
+    temperament: string;
+    goal: string;
+    progress: number;
+    limit: number;
+    fulfilled: number;
+  };
   office: string;
   mentor: number;
   years: number;

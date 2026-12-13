@@ -67,6 +67,7 @@ impl Qinglan {
             self.disciples.push(d)
         }
         self.guild = Some(g);
+        self.aspirations();
         self.dispatch(0);
     }
     pub(super) fn guild_valid(&self, g: &Guild) -> bool {
@@ -104,7 +105,9 @@ impl Qinglan {
                     format!(
                         "{} · {}",
                         q.0,
-                        if slot == 2 {
+                        if d.life.wish.route == g.quest {
+                            "主动请缨，践行心愿"
+                        } else if slot == 2 {
                             "协助队友"
                         } else {
                             "响应公会征召"
@@ -226,6 +229,15 @@ impl Qinglan {
         for &i in &g.party {
             let d = &mut self.disciples[i];
             let m = &g.members[i];
+            if g.success && g.quest == d.life.wish.route {
+                if let Some(msg) =
+                    d.life
+                        .wish
+                        .record(self.land.seed, d.life.uid, true, &d.life.nature)
+                {
+                    moments.push((i, msg, None))
+                }
+            }
             let record = format!(
                 "{result}「{quest}」，经验 +{}。",
                 m.experience - before[i].experience
@@ -291,7 +303,19 @@ impl Qinglan {
         if tick.is_multiple_of(240) {
             self.turn_year(tick)
         }
-        self.guild.as_mut().unwrap().prepare(tick / 20 + 1);
+        self.aspirations();
+        let interests = std::array::from_fn(|i| self.disciples[i].life.wish.route);
+        let drive =
+            std::array::from_fn(|i| match self.disciples[i].life.wish.temperament.as_str() {
+                "果敢" => 16,
+                "热忱" => 13,
+                "博学" => 10,
+                _ => 7,
+            });
+        self.guild
+            .as_mut()
+            .unwrap()
+            .volunteer(tick / 20 + 1, &interests, &drive);
         self.dispatch(tick);
         Some((report, historic, siege))
     }

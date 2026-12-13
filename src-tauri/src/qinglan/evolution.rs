@@ -1,6 +1,8 @@
 use super::*;
 #[derive(Debug, Default, PartialEq, Clone, Serialize, Deserialize)]
 pub struct Life {
+    #[serde(default)]
+    pub wish: wish::Wish,
     pub uid: u32,
     pub age: u32,
     pub talent: u8,
@@ -125,6 +127,7 @@ impl Qinglan {
             d.target = d.task.at(&r.land);
         }
         r.offices(0);
+        r.aspirations();
         r
     }
     pub fn adopt(&mut self, seed: u32) {
@@ -138,6 +141,7 @@ impl Qinglan {
             d.life.appearance = i as u32;
         }
         self.offices(0);
+        self.aspirations();
         for e in self.events.iter_mut().chain(self.milestones.iter_mut()) {
             if let Some(d) = self.disciples.get(e.who) {
                 e.uid = d.life.uid;
@@ -178,6 +182,7 @@ impl Qinglan {
         let m = &self.disciples[mentor];
         let mut d = Disciple::new(&person(self.land.seed, id), self.land.coord(0), Task::研读);
         d.life = Life::new(self.land.seed, id, true);
+        d.life.wish.init(self.land.seed, id, false, &d.life.nature);
         d.life.duty = 4;
         d.life.master = m.name.clone();
         d.life.mentor = m.life.uid;
