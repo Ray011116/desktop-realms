@@ -8,6 +8,7 @@ pub mod air;
 #[cfg(test)]
 mod balance;
 pub mod chronicle;
+mod commerce;
 pub mod cultivation;
 mod evolution;
 mod settlement;
@@ -164,6 +165,8 @@ impl Disciple {
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 pub struct Qinglan {
     #[serde(default)]
+    market: commerce::Market,
+    #[serde(default)]
     tales: VecDeque<tales::Tale>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guild: Option<crate::guild::Guild>,
@@ -298,6 +301,7 @@ impl Default for Qinglan {
         use Task::*;
         Self {
             land: Land::default(),
+            market: Default::default(),
             tales: VecDeque::new(),
             guild: None,
             chief: 0,

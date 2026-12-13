@@ -218,6 +218,15 @@ export interface View {
   world?: {
     tick: number;
     state: {
+      market?: {
+        stock: number[];
+        price: number[];
+        specialty: number;
+        treasury: number;
+        shortage: number;
+        deliveries: number;
+        log: [number, string][];
+      };
       tales?: {
         uid: number;
         actor: string;

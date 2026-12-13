@@ -316,6 +316,7 @@ impl Rules for Realm {
     fn advance(&mut self, tick: u64) {
         if self.fantasy() {
             self.advance_guilds(tick);
+            self.markets(tick);
             return;
         }
         for region in &mut self.regions {
@@ -342,5 +343,6 @@ impl Rules for Realm {
         if !self.watches.is_empty() {
             self.collect_stories(tick)
         }
+        self.markets(tick);
     }
 }

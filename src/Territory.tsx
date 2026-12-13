@@ -203,6 +203,7 @@ export function Orders({
 }
 
 export function Atlas({ v, command }: Props) {
+  const market = v.world!.state.market;
   const land = v.world!.state.land!;
   const [mode, setMode] = useState(false);
   const [years, setYears] = useState(0);
@@ -353,6 +354,34 @@ export function Atlas({ v, command }: Props) {
               <small>还没有往来。盟友优先救援，交恶时停止互助。</small>
             )}
           </div>
+        </details>
+      )}
+      {market && !dormant(land) && (
+        <details className="manual market">
+          <summary>
+            市集 · 市库 {market.treasury} 钱 · 商队往来 {market.deliveries} 次　
+            {market.shortage ? "缺货 " + market.shortage + " 季" : "供给充足"}
+          </summary>
+          <div className="strip">
+            {(v.fantasy ? ["干粮", "晶石"] : ["药种", "玉砂"]).map(
+              (name, i) => (
+                <b key={name}>
+                  {name} {market.specialty === i ? "· 特产" : ""}　库存{" "}
+                  {market.stock[i]}　市价 {market.price[i]} 钱
+                </b>
+              ),
+            )}
+          </div>
+          <small>
+            每季产销。盟友享折扣，交恶会断商。年末供给充足时，市库有余可补贴
+            {v.fantasy ? "公会" : "药庐"}。
+          </small>
+          {market.log.map(([at, line], i) => (
+            <p key={i}>
+              第 {Math.floor(at / 240) + 1} 年 ·{" "}
+              {["春", "夏", "秋", "冬"][Math.floor(at / 60) % 4]}　{line}
+            </p>
+          ))}
         </details>
       )}
       <div className="road">
