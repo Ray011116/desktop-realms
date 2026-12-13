@@ -1,4 +1,5 @@
 import React from "react";
+import { Archive } from "./Archive";
 import type { View, Command } from "./model";
 
 export function Stories({
@@ -88,6 +89,7 @@ export function Stories({
           </article>
         ))}
       </div>
+      <Archive key={String(v.fantasy) + "-" + v.seed} v={v} follow={follow} />
     </div>
   );
 }

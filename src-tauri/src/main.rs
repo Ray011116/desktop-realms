@@ -217,6 +217,22 @@ fn project(v: &View, desktop: bool) -> Projected<'_> {
     }
 }
 #[tauri::command]
+fn archive(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    seed: u32,
+    fantasy: bool,
+    region: usize,
+) -> Result<qinglan::annals::Archive, String> {
+    let shared = app.state::<Shared>();
+    let state = shared.lock().unwrap();
+    let world = &state.view.world.state;
+    if window.label() != "panel" || world.seed != seed || world.fantasy() != fantasy {
+        return Err("当前世界已改变".into());
+    }
+    world.archive(region).ok_or_else(|| "地界已改变".into())
+}
+#[tauri::command]
 fn fetch(app: AppHandle, window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
     serde_json::to_value(project(&snapshot(app), window.label() == "mountain"))
         .map_err(|e| e.to_string())
@@ -843,7 +859,9 @@ fn main() {
                 }
             });
         }))
-        .invoke_handler(tauri::generate_handler![fetch, control, realm, manage])
+        .invoke_handler(tauri::generate_handler![
+            fetch, control, realm, manage, archive
+        ])
         .setup(|app| {
             #[cfg(not(feature = "smoke"))]
             let (db, prefs) = {

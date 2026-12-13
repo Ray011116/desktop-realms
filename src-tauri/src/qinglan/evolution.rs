@@ -61,6 +61,12 @@ impl Life {
     }
 }
 impl Qinglan {
+    pub(super) fn departure(&self, uid: u32) -> Option<String> {
+        self.retired
+            .iter()
+            .find(|a| a.uid == uid)
+            .map(|a| format!("{}，传承交给{}。", a.cause, a.heir))
+    }
     // Version 2 stored master names only. Do not guess between namesakes or
     // attach a historical teacher to a later occupant of the same slot.
     pub fn migrate_society(&mut self, tick: u64) {

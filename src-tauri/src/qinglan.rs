@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 pub mod accord;
 mod adventure;
 pub mod air;
+pub mod annals;
 #[cfg(test)]
 mod balance;
 pub mod chronicle;

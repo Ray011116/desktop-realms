@@ -183,6 +183,8 @@ pub struct Journey {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Realm {
     #[serde(default)]
+    pub book: crate::qinglan::annals::Almanac,
+    #[serde(default)]
     pub watches: Vec<crate::qinglan::chronicle::Watch>,
     #[serde(default)]
     pub accords: Vec<crate::qinglan::accord::Accord>,
@@ -237,6 +239,7 @@ impl Realm {
         Self {
             seed,
             history: VecDeque::new(),
+            book: Default::default(),
             watches: vec![],
             accords: Vec::new(),
             regions,
@@ -318,10 +321,14 @@ impl Rules for Realm {
     }
     const VERSION: u32 = 3;
     fn advance(&mut self, tick: u64) {
+        let before = tick.is_multiple_of(240).then(|| self.before_year());
         if self.fantasy() {
             self.advance_guilds(tick);
             self.markets(tick);
             self.councils(tick);
+            if let Some(previous) = before {
+                self.annual(tick, previous)
+            }
             return;
         }
         for region in &mut self.regions {
@@ -350,5 +357,8 @@ impl Rules for Realm {
         }
         self.markets(tick);
         self.councils(tick);
+        if let Some(previous) = before {
+            self.annual(tick, previous)
+        }
     }
 }
