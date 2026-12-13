@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>奇幻世界实验 · 公会周志</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #172938;
+      color: #223747;
+      font:
+        15px/1.55 "Microsoft Yahei",
+        sans-serif;
+    }
+    main {
+      width: min(100% - 28px, 980px);
+      margin: 3vh auto;
+      background: #f7efd9;
+      box-shadow: 0 15px 50px #07152760;
+    }
+    header,
+    .bar,
+    .line {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      background: #21404b;
+      padding: 24px 4%;
+      color: #fff0c6;
+      border-bottom: 5px solid #ae7141;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1,
+    h2,
+    .crest {
+      font-family: SimSun, serif;
+    }
+    h1 {
+      letter-spacing: 5px;
+      font-size: 27px;
+    }
+    h2 {
+      font-size: 21px;
+      line-height: 1.7;
+    }
+    .crest {
+      border: 4px double #f7dfa5;
+      font-size: 32px;
+      width: 50px;
+      line-height: 47px;
+      text-align: center;
+      background: #9e482d;
+    }
+    header small {
+      color: #cbd9cf;
+      letter-spacing: 0.12em;
+    }
+    select,
+    button {
+      color: inherit;
+      background: transparent;
+      border: 1px solid #ac9b77;
+      padding: 6px 11px;
+      border-radius: 4px;
+      cursor: pointer;
+      font: inherit;
+    }
+    select {
+      margin-left: auto;
+      color: #213946;
+      background: #fff9e5;
+    }
+    button:hover,
+    button[aria-pressed="true"],
+    #play {
+      background: #265558;
+      color: white;
+    }
+    .bar {
+      padding: 14px 4%;
+      background: #e7dcbd;
+    }
+    input {
+      accent-color: #9a432a;
+      min-width: 120px;
+      flex: 1;
+    }
+    .chapter {
+      padding: 20px 4% 12px;
+    }
+    .line {
+      justify-content: space-between;
+    }
+    .result {
+      font-size: 16px;
+      color: #914126;
+    }
+    #why {
+      font-size: 13px;
+      margin: 7px 0;
+      color: #686044;
+    }
+    .team {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .team article {
+      border: 1px solid #c6b48e;
+      background: #fff9e9;
+      padding: 14px;
+      border-top: 4px solid #a25936;
+    }
+    .team h2 {
+      color: #17494b;
+    }
+    .team small {
+      display: block;
+      color: #725639;
+    }
+    .notes {
+      padding: 10px 4% 18px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+    }
+    section h3 {
+      font-size: 14px;
+      letter-spacing: 2px;
+      border-bottom: 1px solid #bfae89;
+      margin: 0 0 5px;
+      padding: 6px 0;
+    }
+    .notes button {
+      border: 0;
+      width: 100%;
+      text-align: left;
+      font-size: 13px;
+      padding: 5px 4px;
+    }
+    table {
+      width: 100%;
+      font-size: 13px;
+      border-collapse: collapse;
+    }
+    td {
+      padding: 4px 3px;
+      border-bottom: 1px dotted #d4c6a1;
+    }
+    .active {
+      background: #e6dfbf;
+    }
+    footer {
+      background: #e6dbb9;
+      color: #6d5c39;
+      padding: 12px 4%;
+      font-size: 13px;
+    }
+    @media (max-width: 700px) {
+      .notes,
+      .team {
+        grid-template-columns: 1fr;
+      }
+      .team article {
+        padding: 7px;
+      }
+      header select {
+        margin: 0;
+      }
+      .bar {
+        gap: 5px;
+      }
+      .bar input {
+        min-width: 100%;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div class="crest">旅</div>
+      <div>
+        <h1>公会周志</h1>
+        <small>奇幻规则实验　／　两年纪行</small>
+      </div>
+      <select id="seed" aria-label="世界种子"></select>
+    </header>
+    <div class="bar">
+      <button id="play">播放</button><button id="prev">上周</button
+      ><b id="date"></b
+      ><input
+        aria-label="周次"
+        id="week"
+        type="range"
+        min="1"
+        max="104"
+        value="1"
+      /><button id="next">下周</button>
+    </div>
+    <section class="chapter">
+      <div class="line">
+        <h2 id="quest"></h2>
+        <strong id="money"></strong>
+      </div>
+      <p id="why"></p>
+      <div class="team" id="team"></div>
+    </section>
+    <div class="notes">
+      <section>
+        <h3>名册　·　底色标出本周出行者</h3>
+        <table id="list"></table>
+      </section>
+      <section>
+        <h3>转职与盟约　·　点记录回到当周</h3>
+        <div id="news"></div>
+      </section>
+    </div>
+    <footer>
+      独立模拟回放 · 每周根据特长、乡土和疲劳选出三人。积累 18
+      经验后转职，再与其他职业的前辈同行，可花五金兼修。声望达到八点后，每六周有机会拜访古龙。五重誓约集齐后，每三周可探索一处新航路。
+    </footer>
+  </main>
+  <script>
+    const data = __GUILD_DATA__;
+    const el = (id) => document.getElementById(id);
+    const week = el("week"),
+      seed = el("seed");
+    let timer;
+    seed.innerHTML = data.campaigns
+      .map(
+        (x, i) => '<option value="' + i + '">世界种子　' + x.seed + "</option>",
+      )
+      .join("");
+    function job(m) {
+      return (
+        (m.experience >= 18 ? data.advanced : data.jobs)[m.primary] +
+        (m.second === null ? "" : " ＋ " + data.jobs[m.second])
+      );
+    }
+    function draw() {
+      const n = Number(week.value),
+        all = data.campaigns[Number(seed.value)].weeks,
+        s = all[n - 1],
+        members = s.members;
+      el("date").textContent = "第 " + n + " / 104 周";
+      el("quest").innerHTML =
+        data.quests[s.quest][0] +
+        '　<span class="result">' +
+        (s.success ? "达成" : "受挫") +
+        "</span>";
+      el("why").textContent = s.reason;
+      el("money").textContent =
+        "公库 " + s.gold + " 金　声望 " + s.renown + "　龙盟 " + s.pacts;
+      el("team").innerHTML = s.party
+        .map(
+          (i) =>
+            "<article><h2>" +
+            data.names[i] +
+            " · " +
+            data.races[i] +
+            "</h2>" +
+            job(members[i]) +
+            "<small>疲劳 " +
+            members[i].fatigue +
+            "/5　经验 " +
+            members[i].experience +
+            (members[i].mentor === null
+              ? ""
+              : "　兼修导师 " + data.names[members[i].mentor]) +
+            "</small></article>",
+        )
+        .join("");
+      el("list").innerHTML = members
+        .map(
+          (m, i) =>
+            '<tr class="' +
+            (s.party.includes(i) ? "active" : "") +
+            '"><td>' +
+            data.names[i] +
+            "</td><td>" +
+            data.races[i] +
+            "</td><td>" +
+            job(m) +
+            "</td><td>" +
+            m.runs +
+            " 次</td></tr>",
+        )
+        .join("");
+      el("news").innerHTML =
+        all
+          .slice(0, n)
+          .flatMap((w, i) =>
+            w.changes.map(
+              (t) =>
+                '<button data-week="' +
+                (i + 1) +
+                '">第 ' +
+                (i + 1) +
+                " 周　" +
+                t +
+                "</button>",
+            ),
+          )
+          .reverse()
+          .slice(0, 10)
+          .join("") || "尚未发生转职，试试播放或拖动时间。";
+      el("next").disabled = n === 104;
+      el("prev").disabled = n === 1;
+      if (n === 104) stop();
+    }
+    function stop() {
+      clearInterval(timer);
+      timer = undefined;
+      el("play").textContent = Number(week.value) === 104 ? "重播" : "播放";
+    }
+    function jump(n) {
+      week.value = n;
+      stop();
+      draw();
+    }
+    el("play").onclick = () => {
+      if (timer) {
+        stop();
+        return;
+      }
+      if (Number(week.value) === 104) jump(1);
+      el("play").textContent = "暂停";
+      timer = setInterval(() => {
+        week.stepUp();
+        draw();
+      }, 1150);
+    };
+    el("prev").onclick = () => jump(Number(week.value) - 1);
+    el("next").onclick = () => jump(Number(week.value) + 1);
+    week.oninput = () => jump(week.value);
+    seed.onchange = () => jump(1);
+    el("news").onclick = (e) => {
+      if (e.target.dataset.week) jump(e.target.dataset.week);
+    };
+    document.onvisibilitychange = () => {
+      if (document.hidden) stop();
+    };
+    draw();
+  </script>
+</html>
