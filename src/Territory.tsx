@@ -552,6 +552,13 @@ export function Floating({
                     <strong>
                       {d.name} · {rank(d)} · {d.life?.away ? "历练" : d.task}
                     </strong>
+                    {camera.track !== null && d.life && (
+                      <button
+                        onClick={() => command("watch", v.region, d.life!.uid)}
+                      >
+                        {v.watching?.includes(d.life.uid) ? "已关注" : "关注"}
+                      </button>
+                    )}
                     <span>{record ? record.text : d.reason || "暂无记录"}</span>
                     {entries.length > 1 && (
                       <button

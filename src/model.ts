@@ -107,6 +107,16 @@ export function landmarks(l?: Land) {
   }));
 }
 export interface View {
+  watching?: number[];
+  watches?: {
+    region: number;
+    uid: number;
+    name: string;
+    home: string;
+    since: number;
+    end: string | null;
+    entries: { tick: number; region: number; text: string }[];
+  }[];
   school?: number | null;
   ranks?: {
     names: string[];

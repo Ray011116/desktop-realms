@@ -65,6 +65,8 @@ struct Projected<'a> {
     history: Option<&'a std::collections::VecDeque<atlas::Notice>>,
     ranks: Option<RankTable>,
     region: usize,
+    watches: &'a [qinglan::chronicle::Watch],
+    watching: Vec<u32>,
 }
 #[derive(Serialize, Clone)]
 struct RegionView<'a> {
@@ -92,6 +94,16 @@ fn project(v: &View, desktop: bool) -> Projected<'_> {
     let brief = desktop && !v.interactive;
     Projected {
         view: v,
+        watches: if desktop { &[] } else { &r.watches },
+        watching: if brief {
+            vec![]
+        } else {
+            r.watches
+                .iter()
+                .filter(|w| w.region == region)
+                .map(|w| w.uid)
+                .collect()
+        },
         world: RegionView {
             tick: v.world.tick,
             state: if brief {
@@ -154,6 +166,23 @@ fn realm(
     }
     let db = app.state::<Shared>();
     match command.as_str() {
+        "watch" => {
+            let area = value as usize;
+            let uid = target.ok_or("请选择门人")?;
+            if area != index
+                && (desktop
+                    || !v
+                        .world
+                        .state
+                        .watches
+                        .iter()
+                        .any(|w| w.region == area && w.uid == uid))
+            {
+                return Err("目标地区已改变".into());
+            }
+            v.world.state.watch(area, uid, v.world.tick)?;
+            store::save_world(&db.lock().unwrap().db, &v.world)?;
+        }
         "pin" if !desktop => v.desktop_area = v.area,
         "visit" if (value as usize) < v.world.state.regions.len() => {
             if desktop {
@@ -239,6 +268,22 @@ fn realm(
             } else {
                 r.govern(tick, &command)?
             };
+            if let Some(uid) = target {
+                if let Some(w) = v
+                    .world
+                    .state
+                    .watches
+                    .iter_mut()
+                    .find(|w| w.uid == uid && w.region == index)
+                {
+                    w.entries.push_front(atlas::Notice {
+                        tick,
+                        region: index,
+                        text: msg.clone(),
+                    });
+                    w.entries.truncate(36)
+                }
+            }
             v.world.state.note(tick, index, msg);
             store::save_world(&db.lock().unwrap().db, &v.world)?;
         }

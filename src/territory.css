@@ -343,6 +343,36 @@
 .atlas .road {
   flex-wrap: wrap;
 }
+.stories .blank {
+  padding: 26px 22px;
+  background: #f2efdf;
+  color: #68604f;
+}
+.storyGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+}
+.storyGrid article {
+  background: #fffdf5;
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+}
+.storyGrid .ledger {
+  margin-top: 8px;
+}
+.storyGrid time {
+  color: #994822;
+}
+.storyGrid p {
+  margin: 3px 0 8px;
+}
+.stories .manual .ledger:empty {
+  display: none;
+}
+.zonebar .mini {
+  flex-wrap: wrap;
+}
 .atlas .strip:last-child {
   justify-content: flex-start;
 }

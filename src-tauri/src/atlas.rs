@@ -183,6 +183,8 @@ pub struct Journey {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Realm {
     #[serde(default)]
+    pub watches: Vec<crate::qinglan::chronicle::Watch>,
+    #[serde(default)]
     pub accords: Vec<crate::qinglan::accord::Accord>,
     #[serde(default)]
     pub history: VecDeque<Notice>,
@@ -199,6 +201,8 @@ impl Default for Realm {
 impl Realm {
     pub fn valid(&self) -> bool {
         (6..=12).contains(&self.regions.len())
+            && self.watches.len() <= 12
+            && self.watches.iter().all(|w| w.region < self.regions.len())
             && self.regions.iter().all(|r| {
                 r.land.owner.is_none_or(|i| {
                     self.regions
@@ -226,6 +230,7 @@ impl Realm {
         Self {
             seed,
             history: VecDeque::new(),
+            watches: vec![],
             accords: Vec::new(),
             regions,
             notices: VecDeque::new(),
@@ -311,15 +316,17 @@ impl Rules for Realm {
         }
         if tick.is_multiple_of(360) {
             let i = roll(self.seed, tick + 23) as usize % self.regions.len();
-            if self.regions[i].land.dormant() {
-                return;
+            if !self.regions[i].land.dormant() {
+                let r = &mut self.regions[i];
+                let report = r.encounter(tick);
+                self.note(tick, i, report);
+                if let Some(aid) = Qinglan::aid(&mut self.regions, i, tick, &self.accords) {
+                    self.note(tick, i, aid)
+                }
             }
-            let r = &mut self.regions[i];
-            let report = r.encounter(tick);
-            self.note(tick, i, report);
-            if let Some(aid) = Qinglan::aid(&mut self.regions, i, tick, &self.accords) {
-                self.note(tick, i, aid)
-            }
+        }
+        if !self.watches.is_empty() {
+            self.collect_stories(tick)
         }
     }
 }

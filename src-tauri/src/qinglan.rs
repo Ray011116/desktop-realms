@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 pub mod accord;
 #[cfg(test)]
 mod balance;
+pub mod chronicle;
 pub mod cultivation;
 mod evolution;
 mod settlement;

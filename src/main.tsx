@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./style.css";
 import { Landscape, Navigation } from "./Landscape";
 import { Journal } from "./Journal";
+import { Stories } from "./Stories";
 import { Atlas, Floating, Legacy, Roles, Orders } from "./Territory";
 import { robes, landmarks, type Command } from "./model";
 import { home, locate, type Camera } from "./camera";
@@ -41,6 +42,11 @@ const preview: View = {
 function App() {
   const [camera, setCamera] = useState<Camera>(home);
   const [tab, setTab] = useState("观山");
+  const [pending, setPending] = useState<{
+    area: number;
+    uid: number;
+    seed?: number;
+  } | null>(null);
   const [settings, setSettings] = useState(false);
   const [view, setView] = useState<View | null>(native ? null : preview);
   const [error, setError] = useState("");
@@ -77,6 +83,23 @@ function App() {
     trackedIndex.current = camera.track;
   }, [focusedUid, camera.track]);
   const trackedIndex = React.useRef<number | null>(null);
+  useEffect(() => {
+    if (!pending || !view) return;
+    if (view.seed !== pending.seed) {
+      setPending(null);
+      return;
+    }
+    if (view.region !== pending.area) return;
+    const index =
+      view.world?.state.disciples.findIndex(
+        (d) => d.life?.uid === pending.uid,
+      ) ?? -1;
+    if (index >= 0) {
+      setTab("观山");
+      setCamera({ ...home, track: index, zoom: 2 });
+    } else setError("该人物已经离开。");
+    setPending(null);
+  }, [pending, view?.region, view?.seed]);
   useEffect(() => {
     if (error) {
       const h = setTimeout(() => setError(""), 5000);
@@ -183,7 +206,7 @@ function App() {
       {land && (
         <div className="zonebar">
           <div className="mini">
-            {["观山", "山河", "门谱"].map((t) => (
+            {["观山", "山河", "门谱", "牵挂"].map((t) => (
               <button
                 key={t}
                 aria-pressed={!settings && tab === t}
@@ -308,6 +331,15 @@ function App() {
             </section>
           </div>
         </>
+      ) : tab === "牵挂" ? (
+        <Stories
+          v={view}
+          command={command}
+          follow={(area, uid) => {
+            setPending({ area, uid, seed: view.seed });
+            if (area !== view.region) command("visit", area);
+          }}
+        />
       ) : tab === "山河" ? (
         <Atlas key={view.seed} v={view} command={command} />
       ) : tab === "门谱" ? (
@@ -339,6 +371,18 @@ function App() {
                   : (land?.name ?? "青岚山")}
               </h2>
               <div className="timeControls">
+                {selected?.life && (
+                  <button
+                    aria-pressed={view.watching?.includes(selected.life.uid)}
+                    onClick={() =>
+                      command("watch", view.region, selected.life!.uid)
+                    }
+                  >
+                    {view.watching?.includes(selected.life.uid)
+                      ? "已关注"
+                      : "关注"}
+                  </button>
+                )}
                 {selected ? (
                   <button
                     className="text"
