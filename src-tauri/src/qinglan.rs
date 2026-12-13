@@ -1,6 +1,8 @@
+use crate::atlas::{person, roll, style, Land};
 use crate::world::Rules;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+mod evolution;
 
 #[derive(Debug, PartialEq, Clone, Copy, Serialize, Deserialize)]
 enum Task {
@@ -16,6 +18,26 @@ enum Task {
 }
 
 impl Task {
+    fn at(self, land: &Land) -> i32 {
+        if land.seed == 0 && land.name == "青岚山" {
+            return self.destination();
+        }
+        let i = match self {
+            Self::小憩 => 0,
+            Self::采药 | Self::浇田 => 1,
+            Self::取水 => 2,
+            Self::研读 => 3,
+            Self::送药 | Self::炼丹 => 4,
+            Self::闭关 | Self::打坐 => 5,
+        };
+        land.coord(i)
+            + match self {
+                Self::送药 => -12,
+                Self::浇田 => 13,
+                Self::炼丹 => 7,
+                _ => 0,
+            }
+    }
     fn destination(self) -> i32 {
         match self {
             Self::采药 => 141,
@@ -32,6 +54,8 @@ impl Task {
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 pub struct Disciple {
+    #[serde(default)]
+    life: evolution::Life,
     name: String,
     x: i32,
     target: i32,
@@ -58,6 +82,10 @@ fn first_level() -> u8 {
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 struct Event {
+    #[serde(default)]
+    actor: String,
+    #[serde(default)]
+    uid: u32,
     tick: u64,
     who: usize,
     site: i32,
@@ -67,6 +95,7 @@ struct Event {
 impl Disciple {
     fn new(name: &str, x: i32, task: Task) -> Self {
         Self {
+            life: Default::default(),
             name: name.into(),
             x,
             target: task.destination(),
@@ -89,10 +118,10 @@ impl Disciple {
             pledged: false,
         }
     }
-    fn set(&mut self, task: Task, index: usize, reason: &str) {
+    fn set(&mut self, task: Task, index: usize, reason: &str, land: &Land) {
         self.reason = reason.into();
         self.task = task;
-        self.target = task.destination() + index as i32 * 4 - 8;
+        self.target = task.at(land) + index as i32 * 4 - 8;
         self.left = if task == Task::闭关 {
             24
         } else {
@@ -103,7 +132,13 @@ impl Disciple {
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 pub struct Qinglan {
-    disciples: [Disciple; 5],
+    #[serde(default)]
+    pub land: Land,
+    #[serde(default)]
+    retired: VecDeque<evolution::Ancestor>,
+    #[serde(default)]
+    next_id: u32,
+    disciples: Vec<Disciple>,
     water: u8,
     herbs: u8,
     pills: u64,
@@ -153,7 +188,11 @@ fn retreat(
     }
 }
 impl Qinglan {
+    pub fn gift(&self) -> u8 {
+        self.herbs.min(2)
+    }
     pub fn omit_journal(&mut self) {
+        self.retired.clear();
         self.events.clear();
         self.milestones.clear();
     }
@@ -162,7 +201,10 @@ impl Default for Qinglan {
     fn default() -> Self {
         use Task::*;
         Self {
-            disciples: [
+            land: Land::default(),
+            next_id: 6,
+            retired: VecDeque::new(),
+            disciples: vec![
                 Disciple::new("许照", 113, 采药),
                 Disciple::new("陆遥", 194, 取水),
                 Disciple::new("沈微", 343, 研读),
@@ -184,17 +226,22 @@ impl Rules for Qinglan {
     const VERSION: u32 = 3;
     fn advance(&mut self, tick: u64) {
         use Task::*;
+        self.evolve(tick);
         self.dry = (tick / 180) % 2 == 1;
         if self.dry && tick.is_multiple_of(30) {
             self.water = self.water.saturating_sub(1);
         }
-        if self.dry && tick.is_multiple_of(60) {
+        if self.dry && tick.is_multiple_of(60) && !self.land.sites.iter().any(|s| s.kind == "pond")
+        {
             self.spring = self.spring.saturating_sub(1);
         }
         if tick.is_multiple_of(if self.dry { 90 } else { 24 }) {
             self.spring = (self.spring + 1).min(3);
         }
         for (i, d) in self.disciples.iter_mut().enumerate() {
+            if d.life.away {
+                continue;
+            }
             if d.x != d.target {
                 d.x += (d.target - d.x).clamp(-8, 8);
                 continue;
@@ -254,9 +301,11 @@ impl Rules for Qinglan {
                     &mut self.events
                 };
                 entries.push_front(Event {
+                    uid: d.life.uid,
+                    actor: d.name.clone(),
                     tick,
                     who: i,
-                    site: d.task.destination(),
+                    site: d.task.at(&self.land),
                     text,
                     milestone,
                 });
@@ -266,12 +315,55 @@ impl Rules for Qinglan {
                 result.into(),
                 d.task == 闭关 && (d.founded || d.yielded != was_yielded),
             );
-            if !promise && !d.founded && d.task == 打坐 && self.dry && self.water <= 2 && i != 3 {
+            let duty = if d.life.uid == 0 { i } else { d.life.duty };
+            if !promise
+                && !d.founded
+                && d.task == 打坐
+                && self.dry
+                && self.water <= 2
+                && (duty != 3 || d.life.nature == "重诺")
+            {
                 d.pledged = true;
                 log(
                     "从云台望见缺水的药田，许诺筑基时若只剩一份泉水，愿先救田一次。".into(),
                     true,
                 )
+            }
+            if d.founded && matches!(d.task, 研读 | 打坐) && d.life.stage < 2 {
+                d.life.merit += d.life.talent.max(1) as u32
+                    + if self.land.policy == "传功" { 4 } else { 0 }
+                    + u32::from(self.land.sites.iter().any(|s| s.kind == "stele"))
+                    + u32::from(d.life.nature == "勤修");
+                if d.life.merit >= 100 && self.pills > 0 {
+                    self.pills -= 1;
+                    d.life.merit = 0;
+                    d.life.attempts += 1;
+                    d.life.omen_until = tick + 15;
+                    let chance = roll(self.land.seed, tick + d.life.uid as u64) % 5;
+                    if chance == 0 && d.life.attempts % 3 != 0 {
+                        d.energy = 0;
+                        log("雷劫未过，耗去一丹，回居舍静养。".into(), true)
+                    } else {
+                        d.life.stage += 1;
+                        let created = d.life.method.is_empty();
+                        if created {
+                            d.life.method = style(self.land.seed, d.life.uid)
+                        }
+                        log(
+                            format!(
+                                "雷云散去，晋入{}，{}《{}》。",
+                                if d.life.stage == 1 {
+                                    "金丹"
+                                } else {
+                                    "元婴"
+                                },
+                                if created { "创下" } else { "精研" },
+                                d.life.method
+                            ),
+                            true,
+                        );
+                    }
+                }
             }
             if d.level < 9 {
                 d.progress += match d.task {
@@ -289,10 +381,22 @@ impl Rules for Qinglan {
             if d.task != 小憩 {
                 d.energy = d.energy.saturating_sub(1)
             }
-            let (next, why) = match i {
+            let (next, why) = match duty {
                 0 if d.carrying => (送药, "青芝已经采下，要趁新鲜送到药庐。"),
                 1 if d.carrying => (浇田, "水已经挑好，先送到灵田。"),
                 _ if d.energy == 0 => (小憩, "精力耗尽，先回居舍歇息。"),
+                _ if d.founded
+                    && d.life.stage < 2
+                    && d.task != 打坐
+                    && d.task != 研读
+                    && (self.land.policy == "传功"
+                        || roll(self.land.seed, tick + i as u64).is_multiple_of(3)) =>
+                {
+                    (研读, "趁今日空闲，研习功法以求进境。")
+                }
+                1 if self.land.policy == "护田" && self.water < 5 && self.spring > 0 => {
+                    (取水, "奉掌门护田之命，先给灵田挑水。")
+                }
                 _ if d.level == 9 && !d.founded && self.spring > 0 && self.pills > 0 => {
                     (闭关, "炼气圆满，泉水和丹药都有余，去云台闭关。")
                 }
@@ -309,7 +413,16 @@ impl Rules for Qinglan {
                 3 => (研读, "药庐缺青芝，先去经阁校对丹方。"),
                 _ => (研读, "下一轮吐纳之前，先去经阁温习心法。"),
             };
-            d.set(next, i, why)
+            d.set(next, i, why, &self.land);
+            let tier = self
+                .land
+                .sites
+                .iter()
+                .min_by_key(|s| (s.x - d.target).abs())
+                .map_or(1, |s| s.tier);
+            if d.life.uid != 0 {
+                d.left = d.left.saturating_sub(tier - 1);
+            }
         }
     }
 }

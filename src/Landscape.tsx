@@ -8,11 +8,13 @@ export function Landscape({
   camera,
   setCamera,
   overlay = false,
+  onHover,
 }: {
   view: View;
   camera: Camera;
   setCamera?: (c: Camera) => void;
   overlay?: boolean;
+  onHover?: (i: number | null) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<Awaited<ReturnType<typeof createScene>> | null>(null);
@@ -43,7 +45,7 @@ export function Landscape({
       latest.current.camera = next;
       setCamera(next);
     }
-    if (!overlay) el.addEventListener("wheel", slide, { passive: false });
+    el.addEventListener("wheel", slide, { passive: false });
     return () => {
       active = false;
       el.removeEventListener("wheel", slide);
@@ -59,7 +61,9 @@ export function Landscape({
       <canvas
         ref={canvas}
         aria-label={
-          overlay ? "青岚山" : "拖动游览，点弟子跟随，左右键平移，Home 回到全景"
+          overlay
+            ? "方寸仙土"
+            : "拖动游览，点弟子跟随，左右键平移，Home 回到全景"
         }
         tabIndex={overlay ? -1 : 0}
         onKeyDown={(e) => {
@@ -88,6 +92,16 @@ export function Landscape({
         }}
         onPointerMove={(e) => {
           const d = drag.current;
+          if (!d && onHover) {
+            const el = e.currentTarget,
+              r = el.getBoundingClientRect();
+            const i =
+              scene.current?.hit(
+                ((e.clientX - r.left) * el.width) / r.width,
+                ((e.clientY - r.top) * el.height) / r.height,
+              ) ?? -1;
+            onHover(i < 0 ? null : i);
+          }
           if (!setCamera || !d || !e.isPrimary) return;
           const dx = d.start - e.clientX;
           if (Math.abs(dx) > 3 || d.moved) {
@@ -102,6 +116,7 @@ export function Landscape({
             );
           }
         }}
+        onPointerLeave={() => onHover?.(null)}
         onPointerCancel={() => {
           drag.current = null;
         }}
@@ -131,26 +146,30 @@ export function Navigation({
   setCamera,
   pin,
   anchor,
+  sites = places,
 }: {
   camera: Camera;
   setCamera: (c: Camera) => void;
   pin: (x: number) => void;
   anchor: number;
+  sites?: typeof places;
 }) {
   const here = anchor === camera.center;
   return (
-    <nav className="navigation" aria-label="游览青岚山">
+    <nav className="navigation" aria-label="游览方寸仙土">
       <div className="places">
         <button onClick={() => setCamera(home)}>全景</button>
-        {places.map((p) => (
-          <button
-            key={p.x}
-            aria-pressed={camera.track === null && camera.center === p.x}
-            onClick={() => setCamera(locate(p.x))}
-          >
-            {p.name}
-          </button>
-        ))}
+        {[...sites]
+          .sort((a, b) => a.x - b.x)
+          .map((p) => (
+            <button
+              key={p.x}
+              aria-pressed={camera.track === null && camera.center === p.x}
+              onClick={() => setCamera(locate(p.x))}
+            >
+              {p.name}
+            </button>
+          ))}
       </div>
       <div className="lens">
         {[1, 2, 3].map((z) => (

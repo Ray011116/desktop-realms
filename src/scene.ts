@@ -1,13 +1,15 @@
 import { CanvasRenderer, Container, Sprite, Texture } from "pixi.js";
 // Pixi's CSP-compatible implementation replaces dynamic code generation.
 import "pixi.js/unsafe-eval";
+import { robes } from "./model";
 import { landscape, paper, path } from "./paint";
 import { frameRate, night, sceneWidth, type View } from "./model";
 import { type Camera, type Focus, cameraOffset } from "./camera";
 
-export function disciple(i: number, step: number) {
+export function disciple(look: number, step: number) {
   const { canvas, box, oval } = paper(21, 24);
-  const robe = ["#d95133", "#378d95", "#eca444", "#9164a9", "#8db568"][i],
+  const i = look < 5 ? look : Math.floor(look / 9) % 5;
+  const robe = robes[look % robes.length],
     ink = "#162f36";
   const y = 22 - (step === 1 ? 1 : 0);
   for (const side of [-1, 1]) box(9 + side * (step + 1), 20, 2, 3, ink);
@@ -49,21 +51,31 @@ function sprite(canvas: HTMLCanvasElement) {
   return new Sprite(tex);
 }
 
-function stageFor(viewport: number, dark: boolean, overlay: boolean) {
+function stageFor(
+  viewport: number,
+  dark: boolean,
+  overlay: boolean,
+  initial: View["world"],
+) {
   const width = viewport + 640;
   const stage = new Container();
   const center = Math.round(width / 2) - 320;
-  stage.addChild(sprite(landscape(width, dark, overlay)));
+  stage.addChild(sprite(landscape(width, dark, overlay, initial?.state.land)));
   const { canvas, ctx, box, line, oval } = paper(width, 132);
   const fx = stage.addChild(sprite(canvas));
-  const people = Array.from({ length: 5 }, (_, i) => {
-    const frames = [0, 1, 2].map((s) => sprite(disciple(i, s)));
-    frames.forEach((p) => {
-      p.anchor.set(0.5, 1);
-      stage.addChild(p);
-    });
-    return frames;
-  });
+  const people = Array.from(
+    { length: initial?.state.disciples.length ?? 5 },
+    (_, i) => {
+      const frames = [0, 1, 2].map((s) =>
+        sprite(disciple(initial?.state.disciples[i].life?.appearance ?? i, s)),
+      );
+      frames.forEach((p) => {
+        p.anchor.set(0.5, 1);
+        stage.addChild(p);
+      });
+      return frames;
+    },
+  );
   const ink = "#142f36";
   function draw(
     t: number,
@@ -90,19 +102,22 @@ function stageFor(viewport: number, dark: boolean, overlay: boolean) {
     }
     ctx.save();
     ctx.translate(center, 0);
+    const lots = world?.state.land?.sites;
+    const chimney = lots?.[4].x ?? 398,
+      spring = lots?.[2].x ?? 226;
     for (let i = 0; i < 8; i++) {
       const f = (i * 4 + t * 5) % 32;
       box(
-        407 + f * 0.32 + Math.sin(f / 5) * 2,
-        86 - f,
+        chimney + 9 + f * 0.32 + Math.sin(f / 5) * 2,
+        path(chimney) - 23 - f,
         3 + f * 0.24,
         2,
         "#ffffff66",
       );
     }
-    for (const x of [222, 576]) {
+    for (const x of [spring - 4]) {
       const y = path(x) + 3;
-      const flow = x === 222 ? (world?.state.spring ?? 3) : 3;
+      const flow = world?.state.spring ?? 3;
       const span = flow * 3 + 2;
       box(x - 1, y, span + 2, 48, "#527e85");
       if (flow > 0) box(x + 1, y, flow + 1, 48, "#bce0da");
@@ -114,6 +129,13 @@ function stageFor(viewport: number, dark: boolean, overlay: boolean) {
           5,
           "#effce4aa",
         );
+    }
+    if (world?.state.land && world.state.land.boon_until > world.tick) {
+      for (let i = 0; i < width / 6; i++) {
+        const x = ((i * 113) % width) - center,
+          y = (i * 47 + t * 70) % 104;
+        line(x, y, x - 1, y + 4, "#9acee2a0");
+      }
     }
     if (dark)
       for (let i = 0; i < width / 17; i++) {
@@ -133,6 +155,11 @@ function stageFor(viewport: number, dark: boolean, overlay: boolean) {
     people.forEach((frames, i) => {
       const phase = t * (0.16 + i * 0.019) + i * 1.7;
       const d = world?.state.disciples[i];
+      if (d?.life?.away) {
+        frames.forEach((p) => (p.visible = false));
+        hits.push({ x: -1000, y: -1000 });
+        return;
+      }
       const dx = d ? d.target - d.x : 0;
       const x = Math.round(
         d
@@ -140,6 +167,20 @@ function stageFor(viewport: number, dark: boolean, overlay: boolean) {
           : routes[i][0] + Math.sin(phase) * routes[i][1],
       );
       const walking = d ? dx !== 0 : Math.abs(Math.cos(phase)) > 0.23;
+      if (d?.life && world && d.life.omen_until > world.tick) {
+        const top = path(x) - 62;
+        for (let j = -2; j < 3; j++)
+          oval(
+            center + x + j * 9,
+            top + Math.round(Math.sin(t + j)),
+            14,
+            4,
+            "#566079d9",
+          );
+        line(center + x, top, center + x - 6, top + 11, "#fff5a5", 2);
+        line(center + x - 6, top + 11, center + x + 3, top + 11, "#fff5a5", 2);
+        line(center + x + 3, top + 11, center + x - 4, top + 25, "#fff5a5", 2);
+      }
       const f = walking ? Math.round(1 + Math.cos(t * 9 + i)) : 0;
       frames.forEach((p, j) => (p.visible = j === f));
       const actor = frames[f];
@@ -158,6 +199,11 @@ function stageFor(viewport: number, dark: boolean, overlay: boolean) {
       actor.scale.y = seated ? 0.8 : 1;
       actor.position.set(center + x, path(x) + (seated ? -6 : 2));
       hits.push({ x, y: actor.y - 11 });
+      if (d?.life?.stage) {
+        const tint = d.life.stage === 1 ? "#ffe07f" : "#f5c4ff";
+        oval(center + x, path(x) - 24, 3, 1, tint);
+        box(center + x - 3, path(x) - 24, 7, 1, ink);
+      }
       if (camera.track === i) {
         focus = x;
         const y = actor.y - 29;
@@ -208,7 +254,14 @@ export async function createScene(
     last = now;
     const width = sceneWidth(canvas.clientWidth, canvas.clientHeight);
     const dark = night(state.prefs.light, new Date().getHours());
-    const next = width + "-" + dark;
+    const land = state.world?.state.land;
+    const next = [
+      width,
+      dark,
+      land?.seed,
+      land?.sites.map((s) => s.tier).join(""),
+      state.world?.state.disciples.map((d) => d.life?.appearance).join("/"),
+    ].join(":");
     if (!scene || key !== next) {
       scene?.stage.destroy({
         children: true,
@@ -216,7 +269,7 @@ export async function createScene(
         textureSource: true,
       });
       renderer.resize(width, 132);
-      scene = stageFor(width, dark, overlay);
+      scene = stageFor(width, dark, overlay, state.world);
       key = next;
     }
     hits = scene.draw(
@@ -252,7 +305,7 @@ export async function createScene(
         nextCamera.center !== camera.center ||
         nextCamera.track !== camera.track;
       camera = nextCamera;
-      if (still && sameLight && !moved) return;
+      if (still && sameLight && !moved && !state.paused) return;
       tick();
     },
     destroy() {

@@ -9,17 +9,104 @@ export interface Preferences {
   light: Light;
 }
 export type Entry = {
+  actor?: string;
+  uid?: number;
   tick: number;
   who: number;
   site: number;
   text: string;
   milestone: boolean;
 };
+export type Site = {
+  kind: string;
+  name: string;
+  x: number;
+  tier: number;
+  built: number;
+};
+export type Land = {
+  seed: number;
+  kind: string;
+  name: string;
+  sites: Site[];
+  renown: number;
+  policy: string;
+  ties: number;
+  boon_until: number;
+};
+export type Life = {
+  duty: number;
+  omen_until: number;
+  uid: number;
+  age: number;
+  talent: number;
+  appearance: number;
+  master: string;
+  method: string;
+  stage: number;
+  merit: number;
+  away: boolean;
+  relic: string;
+  nature: string;
+};
+export type Journey = {
+  source: number;
+  destination: number;
+  name: string;
+  who: number;
+  depart: number;
+  arrival: number;
+  back: number;
+  arrived: boolean;
+};
+export type Command = (cmd: string, value?: number) => void;
+export const robes = [
+  "#d95133",
+  "#378d95",
+  "#eca444",
+  "#9164a9",
+  "#8db568",
+  "#5575af",
+  "#c37b97",
+  "#966944",
+  "#40705b",
+];
+export function rank(d: { founded: boolean; level: number; life?: Life }) {
+  return d.life?.stage === 2
+    ? "元婴"
+    : d.life?.stage === 1
+      ? "金丹"
+      : d.founded
+        ? "筑基"
+        : "炼气" + d.level + "层";
+}
 export interface View {
+  interactive?: boolean;
+  shortcut?: string;
+  region?: number;
+  desktopArea?: number;
+  seed?: number;
+  role?: string;
+  slots?: number[];
+  map?: Land[];
+  trips?: Journey[];
+  notices?: { tick: number; region: number; text: string }[];
   world?: {
     tick: number;
     state: {
+      land?: Land;
+      retired?: {
+        uid: number;
+        name: string;
+        age: number;
+        master: string;
+        heir: string;
+        method: string;
+        relic: string;
+        tick: number;
+      }[];
       disciples: {
+        life?: Life;
         name: string;
         x: number;
         target: number;

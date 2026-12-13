@@ -52,6 +52,7 @@ pub struct Display {
 #[derive(Clone, Default, PartialEq, Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Layout {
+    pub toolbar: u32,
     pub screens: Vec<Display>,
     pub left: i32,
     pub top: i32,
@@ -133,6 +134,7 @@ pub fn measure(app: &AppHandle, p: &Preferences) -> Result<Layout, String> {
         })
         .collect();
     Ok(Layout {
+        toolbar: (88.0 * m.scale_factor()).round() as u32,
         screens,
         left,
         top,
@@ -143,19 +145,78 @@ pub fn measure(app: &AppHandle, p: &Preferences) -> Result<Layout, String> {
     })
 }
 
-pub fn place(app: &AppHandle, layout: &Layout, show: bool, on_top: bool) -> tauri::Result<()> {
+pub fn place(
+    app: &AppHandle,
+    layout: &Layout,
+    show: bool,
+    on_top: bool,
+    interactive: bool,
+) -> tauri::Result<()> {
     let w = app.get_webview_window("mountain").unwrap();
     if !show {
         w.hide()?;
     }
-    w.set_position(PhysicalPosition::new(layout.left, layout.top))?;
-    w.set_size(PhysicalSize::new(layout.width, layout.height))?;
-    w.set_always_on_top(on_top)?;
-    w.set_ignore_cursor_events(true)?;
+    let extra = if interactive { layout.toolbar } else { 0 };
+    w.set_position(PhysicalPosition::new(
+        layout.left,
+        layout.top - extra as i32,
+    ))?;
+    w.set_size(PhysicalSize::new(layout.width, layout.height + extra))?;
+    w.set_always_on_top(on_top || interactive)?;
+    w.set_ignore_cursor_events(!interactive)?;
     if show && !w.is_visible()? {
         w.show()?;
     }
     Ok(())
+}
+
+// A thread-owned registration only receives this one shortcut. Windows releases it on exit.
+pub fn shortcut(app: AppHandle) -> String {
+    use windows_sys::Win32::UI::{
+        Input::KeyboardAndMouse::{RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT},
+        WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY},
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || unsafe {
+        let key = [
+            (b'M' as u32, "Ctrl+Alt+M"),
+            (0x77, "Ctrl+Alt+F8"),
+            (0x78, "Ctrl+Alt+F9"),
+        ]
+        .into_iter()
+        .find_map(|(vk, label)| {
+            let ok = RegisterHotKey(
+                std::ptr::null_mut(),
+                1,
+                MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+                vk,
+            ) != 0;
+            if !ok {
+                eprintln!("{label}: {}", std::io::Error::last_os_error());
+            }
+            ok.then_some(label)
+        });
+        if tx.send(key.unwrap_or_default().to_string()).is_err() || key.is_none() {
+            return;
+        }
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+            if msg.message == WM_HOTKEY && msg.wParam == 1 {
+                let a = app.clone();
+                if app
+                    .run_on_main_thread(move || {
+                        if a.try_state::<super::Shared>().is_some() {
+                            super::report(&a, super::action(&a, "interact"));
+                        }
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        }
+    });
+    rx.recv().unwrap_or_default()
 }
 
 #[cfg(test)]

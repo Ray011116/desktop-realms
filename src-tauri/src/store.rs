@@ -24,40 +24,75 @@ pub fn save(db: &Connection, p: &Preferences) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     Ok(())
 }
+pub fn slots(db: &Connection) -> Result<Vec<u32>, String> {
+    let mut q = db
+        .prepare("SELECT seed FROM soil ORDER BY rowid DESC")
+        .map_err(|e| e.to_string())?;
+    let list = q
+        .query_map([], |r| r.get(0))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(list)
+}
+pub fn load_seed(db: &Connection, seed: u32) -> Result<Save, String> {
+    let data: String = db
+        .query_row("SELECT json FROM soil WHERE seed=?1", [seed], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    let w: Save = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    if w.state.seed != seed || !w.compatible() || !w.state.valid() {
+        return Err("存档不兼容，未覆盖原数据".into());
+    }
+    Ok(w)
+}
 pub fn read_world(db: &Connection) -> Result<Save, Box<dyn std::error::Error>> {
     db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS worlds (id TEXT PRIMARY KEY, json TEXT NOT NULL);",
+        "CREATE TABLE IF NOT EXISTS worlds(id TEXT PRIMARY KEY,json TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS soil(seed INTEGER PRIMARY KEY,json TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS current_soil(id INTEGER PRIMARY KEY,seed INTEGER NOT NULL);",
     )?;
-    // Keep the original alpha.1/2 row intact. A damaged new row must never silently fall back.
-    let raw: Option<(String,String)> = db
-        .query_row("SELECT id,json FROM worlds WHERE id IN ('qinglan-3','qinglan-2','qinglan-1') ORDER BY id DESC LIMIT 1", [], |r| {
-            Ok((r.get(0)?,r.get(1)?))
-        })
+    let active: Option<u32> = db
+        .query_row("SELECT seed FROM current_soil WHERE id=1", [], |r| r.get(0))
         .optional()?;
-    let Some((key, raw)) = raw else {
-        return Ok(Save::default());
-    };
-    let mut world: Save = serde_json::from_str(&raw)?;
-    if key != format!("qinglan-{}", world.ruleset_version) {
-        return Err("存档版本与槽位不匹配".into());
+    if let Some(seed) = active {
+        return Ok(load_seed(db, seed)?);
     }
-    if matches!(world.ruleset_version, 1 | 2) && world.ruleset_id == "qinglan" {
-        world.ruleset_version = 3;
+    let raw:Option<(String,String)>=db.query_row("SELECT id,json FROM worlds WHERE id IN ('qinglan-3','qinglan-2','qinglan-1') ORDER BY id DESC LIMIT 1",[],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+    let mut save = Save::default();
+    if let Some((key, content)) = raw {
+        let old: crate::world::World<crate::qinglan::Qinglan> = serde_json::from_str(&content)?;
+        if key != format!("qinglan-{}", old.ruleset_version)
+            || old.ruleset_id != "qinglan"
+            || !old.state.valid()
+        {
+            return Err("旧档损坏或不兼容".into());
+        }
+        save.tick = old.tick;
+        save.state = crate::atlas::Realm::generate(7102, Some(old.state));
+    } else if !cfg!(any(test, feature = "smoke")) {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .subsec_nanos();
+        save.state = crate::atlas::Realm::generate(seed, None)
     }
-    if !world.compatible() {
-        return Err("青岚山存档版本不兼容，已保留原存档".into());
-    }
-    Ok(world)
+    Ok(save)
 }
 pub fn save_world(db: &Connection, w: &Save) -> Result<(), String> {
-    db.execute(
-        "INSERT OR REPLACE INTO worlds (id,json) VALUES ('qinglan-3',?1)",
-        [serde_json::to_string(w).map_err(|e| e.to_string())?],
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(())
+    let result = || -> Result<(), Box<dyn std::error::Error>> {
+        let tx = db.unchecked_transaction()?;
+        tx.execute(
+            "INSERT OR REPLACE INTO soil VALUES(?1,?2)",
+            rusqlite::params![w.state.seed, serde_json::to_string(w)?],
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO current_soil VALUES(1,?1)",
+            [w.state.seed],
+        )?;
+        tx.commit()?;
+        Ok(())
+    };
+    result().map_err(|e| e.to_string())
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -68,13 +103,16 @@ mod tests {
         w.advance();
         save_world(&db, &w).unwrap();
         assert_eq!(w, read_world(&db).unwrap());
-        db.execute("UPDATE worlds SET json='{}'", []).unwrap();
+        db.execute("UPDATE soil SET json='{}'", []).unwrap();
         assert!(read_world(&db).is_err());
     }
     #[test]
     fn legacy_resume_preserves_source() {
         let (db, _) = open(Path::new(":memory:")).unwrap();
-        let mut old = serde_json::to_value(read_world(&db).unwrap()).unwrap();
+        let mut old =
+            serde_json::to_value(crate::world::World::<crate::qinglan::Qinglan>::default())
+                .unwrap();
+        read_world(&db).unwrap();
         old["tick"] = 431.into();
         old["ruleset_version"] = 1.into();
         old["state"].as_object_mut().unwrap().remove("events");

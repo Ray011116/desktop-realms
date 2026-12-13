@@ -73,12 +73,12 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             return Err("unexpected canvas or alpha".into());
         }
     }
-    click("许照")?;
+    panel.eval("document.querySelector('.members button').click()")?;
     sleep(Duration::from_millis(350));
     let (tx, rx) = std::sync::mpsc::channel();
     panel.eval_with_callback("document.querySelector('.observeHead h2')?.textContent+' '+document.querySelector('.journal')?.innerText",move|s|{let _=tx.send(s);})?;
     let status = rx.recv_timeout(Duration::from_secs(2))?;
-    if !status.contains("跟随 · 许照") || !status.contains("炼气") {
+    if !status.contains("跟随 · ") || !status.contains("炼气") {
         return Err(format!("follow failed {status}").into());
     }
     println!("Follow + journal OK");
@@ -95,7 +95,112 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     click("灵田")?;
     sleep(Duration::from_millis(240));
     click("定在桌面")?;
-    wait(|v| v.prefs.anchor == 146)?;
+    wait(|v| v.prefs.anchor == v.world.state.regions[0].land.coord(1) as u32)?;
+    click("桌面交互")?;
+    wait(|v| v.interactive)?;
+    sleep(Duration::from_millis(450));
+    if unsafe { GetWindowLongW(mountain.hwnd()?.0, GWL_EXSTYLE) } as u32 & WS_EX_TRANSPARENT != 0 {
+        return Err("interactive HWND still transparent to clicks".into());
+    }
+    let pos = mountain.outer_position()?;
+    let hit = unsafe {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetAncestor, GA_ROOT};
+        GetAncestor(
+            WindowFromPoint(POINT {
+                x: pos.x + 32,
+                y: pos.y + 25,
+            }),
+            GA_ROOT,
+        )
+    };
+    if hit != mountain.hwnd()?.0 {
+        return Err("toolbar did not receive Windows hit-test".into());
+    }
+    println!("Windows hit-test reached overlay");
+    let desk =
+        |selector: &str| mountain.eval(format!("document.querySelector('{selector}').click()"));
+    desk(".rail:nth-child(2) button")?;
+    sleep(Duration::from_millis(300));
+    let (tx, rx) = std::sync::mpsc::channel();
+    mountain.eval_with_callback("document.querySelector('.dock')?.innerText", move |s| {
+        let _ = tx.send(s);
+    })?;
+    let result = rx.recv_timeout(Duration::from_secs(2))?;
+    println!("Dock {result}");
+    if !result.contains("取消跟随") {
+        return Err("desktop follow failed".into());
+    }
+    desk(".rail [title=下一处]")?;
+    wait(|v| v.desktop_area == 1 && v.area == 0)?;
+    desk(".rail [title=上一处]")?;
+    wait(|v| v.desktop_area == 0)?;
+    let desk_click = |name: &str| {
+        mountain.eval(format!("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('{name}'))?.click()"))
+    };
+    sleep(Duration::from_millis(180));
+    desk_click("操作")?;
+    sleep(Duration::from_millis(160));
+    desk_click("天道")?;
+    wait(|v| v.role == "天道")?;
+    desk_click("赐丹")?;
+    wait(|v| {
+        v.world
+            .state
+            .notices
+            .front()
+            .is_some_and(|n| n.text.contains("赐下"))
+    })?;
+    desk_click("掌门")?;
+    wait(|v| v.role == "掌门")?;
+    desk_click("扩建")?;
+    wait(|v| {
+        v.world
+            .state
+            .notices
+            .front()
+            .is_some_and(|n| n.text.contains("扩建"))
+    })?;
+    desk_click("观察")?;
+    wait(|v| v.role == "观察")?;
+    println!("Overlay scoped interventions OK");
+    desk_click("操作")?;
+    sleep(Duration::from_millis(160));
+    desk(".pass")?;
+    wait(|v| !v.interactive)?;
+    println!(
+        "Desktop input and region switches OK, global shortcut registered: {}",
+        snapshot(app.clone()).shortcut
+    );
+    click("山河")?;
+    sleep(Duration::from_millis(200));
+    click("掌门")?;
+    wait(|v| v.role == "掌门")?;
+    click("护田")?;
+    wait(|v| v.world.state.regions[0].land.policy == "护田")?;
+    click("天道")?;
+    wait(|v| v.role == "天道")?;
+    click("降雨")?;
+    wait(|v| v.world.state.regions[0].land.boon_until > 0)?;
+    click("观察")?;
+    wait(|v| v.role == "观察")?;
+    println!("Management and creator actions OK");
+    panel.eval("document.querySelector('.strip button:last-child').click()")?;
+    wait(|v| v.slots.len() == 2)?;
+    panel.eval("(()=>{let el=document.querySelector('.atlas select'); el.value='7102';el.dispatchEvent(new Event('change',{bubbles:true}))})()")?;
+    wait(|v| v.world.state.seed == 7102 && v.slots.len() == 2)?;
+    println!("Separate worlds restored");
+    click("门谱")?;
+    sleep(Duration::from_millis(350));
+    let (tx, rx) = std::sync::mpsc::channel();
+    panel.eval_with_callback(
+        "document.querySelectorAll('.legacy button').length",
+        move |s| {
+            let _ = tx.send(s);
+        },
+    )?;
+    if rx.recv_timeout(Duration::from_secs(2))? != "5" {
+        return Err("lineage failed".into());
+    }
     click("桌面设置")?;
     sleep(Duration::from_millis(240));
     click("省电模式")?;

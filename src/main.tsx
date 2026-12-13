@@ -6,6 +6,8 @@ import { listen } from "@tauri-apps/api/event";
 import "./style.css";
 import { Landscape, Navigation } from "./Landscape";
 import { Journal } from "./Journal";
+import { Atlas, Floating, Legacy } from "./Territory";
+import { robes, type Command } from "./model";
 import { home, locate, type Camera } from "./camera";
 import { type View, type Preferences } from "./model";
 
@@ -39,6 +41,7 @@ const preview: View = {
 };
 function App() {
   const [camera, setCamera] = useState<Camera>(home);
+  const [tab, setTab] = useState("观山");
   const [settings, setSettings] = useState(false);
   const [view, setView] = useState<View | null>(native ? null : preview);
   const [error, setError] = useState("");
@@ -49,15 +52,21 @@ function App() {
     const start = async () => {
       await listen<View>("scene", (event) => sync(event.payload));
       await listen<string>("scene-error", (e) => setError(e.payload));
-      sync(await invoke<View>("snapshot"));
+      sync(await invoke<View>("fetch"));
     };
     start().catch((e) => setError(String(e)));
   }, []);
+  useEffect(() => {
+    setCamera(home);
+  }, [view?.seed, view?.region]);
+  useEffect(() => {
+    if (error) {
+      const h = setTimeout(() => setError(""), 5000);
+      return () => clearTimeout(h);
+    }
+  }, [error]);
   if (!view) return error ? <p role="alert">{error}</p> : null;
-  if (overlay)
-    return (
-      <Landscape overlay view={view} camera={locate(view.prefs.anchor, 1)} />
-    );
+
   const disciples = view.world?.state.disciples ?? [];
   const selected = camera.track === null ? undefined : disciples[camera.track];
   const current = selected ? { ...camera, center: selected.x } : camera;
@@ -79,6 +88,13 @@ function App() {
         hidden: id === "toggle" ? !view.hidden : view.hidden,
       });
   };
+  const command: Command = (command, value = view.region ?? 0) => {
+    setError("");
+    invoke("realm", { command, value }).catch((e) => setError(String(e)));
+  };
+  if (overlay)
+    return <Floating v={view} act={act} command={command} error={error} />;
+  const land = view.world?.state.land;
   const save = (patch: Partial<Preferences>) => act("save", { ...p, ...patch });
   const status = view.hidden
     ? "已隐藏"
@@ -97,11 +113,13 @@ function App() {
       <header>
         <div className="brand">
           <b className="seal">
-            青<br />岚
+            {land?.name[0] ?? "方"}
+            <br />
+            {land?.name[1] ?? "寸"}
           </b>
           <div>
             <h1>桌上仙山</h1>
-            <small>IMMORTAL PEAKS</small>
+            <small>方寸仙土 · {land?.name ?? "观山"}</small>
           </div>
         </div>
         <div className="actions">
@@ -134,9 +152,48 @@ function App() {
           setCamera={(c) => {
             setCamera(c);
             setSettings(false);
+            setTab("观山");
           }}
         />
       </div>
+      {land && (
+        <div className="zonebar">
+          <div className="mini">
+            {["观山", "山河", "门谱"].map((t) => (
+              <button
+                key={t}
+                aria-pressed={!settings && tab === t}
+                onClick={() => {
+                  setSettings(false);
+                  setTab(t);
+                }}
+              >
+                {t}
+              </button>
+            ))}
+            <select
+              aria-label="切换区域"
+              value={view.region}
+              onChange={(e) => command("visit", Number(e.target.value))}
+            >
+              {view.map?.map((a, i) => (
+                <option key={i} value={i}>
+                  {a.kind} · {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="mini">
+            <small>{view.shortcut || "快捷键已占用，使用托盘切换"}</small>
+            <button
+              aria-pressed={view.interactive}
+              onClick={() => act("interact")}
+            >
+              {view.interactive ? "恢复穿透" : "桌面交互"}
+            </button>
+          </div>
+        </div>
+      )}
       {settings ? (
         <>
           {" "}
@@ -213,17 +270,36 @@ function App() {
             </section>
           </div>
         </>
+      ) : tab === "山河" ? (
+        <Atlas v={view} command={command} />
+      ) : tab === "门谱" ? (
+        <Legacy
+          v={view}
+          command={command}
+          follow={(i) => {
+            setCamera({ ...home, track: i, zoom: 2 });
+            setTab("观山");
+          }}
+        />
       ) : (
         <>
           <Navigation
+            sites={land?.sites}
             camera={current}
             setCamera={setCamera}
-            anchor={p.anchor}
-            pin={(anchor) => save({ anchor })}
+            anchor={view.region === view.desktopArea ? p.anchor : -1}
+            pin={(anchor) => {
+              command("pin");
+              save({ anchor });
+            }}
           />
           <div className="observe">
             <div className="observeHead">
-              <h2>{selected ? "跟随 · " + selected.name : "青岚山"}</h2>
+              <h2>
+                {selected
+                  ? "跟随 · " + selected.name
+                  : (land?.name ?? "青岚山")}
+              </h2>
               <div className="timeControls">
                 {selected ? (
                   <button
@@ -268,23 +344,24 @@ function App() {
                 >
                   <b
                     style={{
-                      backgroundColor: [
-                        "#d95133",
-                        "#378d95",
-                        "#d89a31",
-                        "#9164a9",
-                        "#75904d",
-                      ][i],
+                      backgroundColor:
+                        robes[(d.life?.appearance ?? i) % robes.length],
                     }}
                   />
                   {d.name}
-                  <small>{d.x === d.target ? d.task : "前往" + d.task}</small>
+                  <small>
+                    {d.life?.away
+                      ? "外出历练"
+                      : d.x === d.target
+                        ? d.task
+                        : "前往" + d.task}
+                  </small>
                 </button>
               ))}
             </div>
             {view.world && (
               <Journal
-                key={camera.track ?? "all"}
+                key={[view.seed, view.region, camera.track ?? "all"].join("-")}
                 world={view.world}
                 away={view.away}
                 person={camera.track}
@@ -298,7 +375,7 @@ function App() {
       <footer>
         <span>
           {native
-            ? "鼠标可穿透山景，点托盘图标可找回面板。"
+            ? "托盘可切换交互。收起面板后世界继续运转。"
             : "仅预览画面，桌面功能请在 Windows 客户端体验。"}
         </span>
         <div className="actions">

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import type { View, Entry } from "./model";
 import { places } from "./camera";
+import { rank } from "./model";
 import { journalEntries, nearestSite } from "./history";
 import "./journal.css";
 
@@ -19,6 +20,7 @@ export function Journal({
   const [location, setLocation] = useState("");
   const { disciples, water, herbs, pills, events, milestones } = world.state;
   const d = person === null ? undefined : disciples[person];
+  const sites = world.state.land?.sites ?? places;
   const shown = journalEntries(
     events,
     milestones,
@@ -26,6 +28,8 @@ export function Journal({
     location,
     mode,
     away,
+    sites,
+    d?.life?.uid,
   );
   return (
     <section className="journal">
@@ -33,15 +37,22 @@ export function Journal({
         <div className="personal">
           <span>
             {d.founded
-              ? "筑基初期"
+              ? rank(d) +
+                (d.life?.stage === 2
+                  ? ""
+                  : " · " + Math.min(100, d.life?.merit ?? 0) + "/100")
               : "炼气" +
                 d.level +
                 "层　" +
                 (d.level >= 9 ? "圆满" : d.progress + " / 100")}
           </span>
-          <span>精力　{d.energy} / 4</span>
+          <span>
+            {d.life?.age}岁 · 精力 {d.energy}/4
+          </span>
           <span className="reason" title="出发时的决定">
-            {d.reason || "接续旧档，完成当前行动后开始记录缘由。"}
+            {d.life?.away
+              ? "正在山外历练，行程见山河。"
+              : d.reason || "接续旧档，完成当前行动后开始记录缘由。"}
           </span>
         </div>
       ) : (
@@ -82,7 +93,7 @@ export function Journal({
           onChange={(e) => setLocation(e.target.value)}
         >
           <option value="">全部地点</option>
-          {places.map((p) => (
+          {sites.map((p) => (
             <option key={p.x}>{p.name}</option>
           ))}
         </select>
@@ -103,19 +114,19 @@ export function Journal({
                 : "尚无人进阶，修为积满一百即可晋层。"}
           </small>
         ) : (
-          shown.map((e: Entry) => {
+          shown.map((e: Entry, index) => {
             const age = Math.max(0, world.tick - e.tick);
-            const site = nearestSite(e.site);
+            const site = nearestSite(e.site, sites);
             return (
               <button
-                key={e.tick + "-" + e.who + "-" + e.milestone}
+                key={e.tick + "-" + e.who + "-" + index}
                 onClick={() => visit(site.x)}
                 className={e.milestone ? "milestone" : ""}
               >
                 <time title={"第 " + e.tick + " 步 · 常速每秒一步"}>
                   {age < 2 ? "刚刚" : age + " 步前"}
                 </time>
-                <span>{disciples[e.who].name}</span>
+                <span>{e.actor || disciples[e.who]?.name}</span>
                 <span>{e.text}</span>
                 <small>{site.name} ↗</small>
               </button>

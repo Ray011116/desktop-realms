@@ -1,3 +1,4 @@
+import type { Land } from "./model";
 // Reusable pixel drawing primitives. No external assets.
 export function paper(w: number, h: number) {
   const canvas = document.createElement("canvas");
@@ -35,12 +36,22 @@ export function path(x: number) {
       3 * Math.cos(x * 0.043),
   );
 }
-export function landscape(width: number, nite: boolean, overlay: boolean) {
+export function landscape(
+  width: number,
+  nite: boolean,
+  overlay: boolean,
+  land?: Land,
+) {
   const { canvas, ctx, box, oval, line } = paper(width, 132);
   const left = 320 - Math.round(width / 2),
     right = left + width;
   ctx.translate(-left, 0);
-  let seed = 7102;
+  let seed = land?.seed ?? 7102;
+  const lots = land?.sites;
+  const [house, field, water, books, lab, altar] = lots?.map((s) => s.x) ?? [
+    102, 146, 226, 294, 398, 506,
+  ];
+  const tier = (i: number) => lots?.[i]?.tier ?? 1;
   const rnd = () =>
     (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const N = (n: number) => Math.floor(rnd() * n),
@@ -125,7 +136,15 @@ export function landscape(width: number, nite: boolean, overlay: boolean) {
 
   if (!overlay) {
     let sky = ctx.createLinearGradient(0, 0, 0, 106);
-    sky.addColorStop(0, C("#a9cfd0", "#101d39"));
+    sky.addColorStop(
+      0,
+      C(
+        ["#a9cfd0", "#b2c9c5", "#f8d5b0", "#cbc9dc", "#b4d7c1", "#b3d2e4"][
+          seed % 6
+        ],
+        "#101d39",
+      ),
+    );
     sky.addColorStop(0.67, C("#ffe4b7", "#40627b"));
     sky.addColorStop(1, C("#fff5d4", "#8aa49e"));
     box(left, 0, width, 132, sky);
@@ -220,25 +239,60 @@ export function landscape(width: number, nite: boolean, overlay: boolean) {
     [603, 46],
     [631, 68],
   ])
-    pine(x, path(x) - 3, h, x === 182 || x === 349 || x === 549);
-  hall(102, path(102) - 3, 15, 1);
-  hall(294, path(294) - 2, 25, 2);
-  hall(398, path(398) - 3, 15, 1);
+    if (!lots?.some((s) => Math.abs(x - s.x) < 24))
+      pine(x, path(x) - 3, h, (x + seed) % 5 < 2);
+  hall(house, path(house) - 3, 15, Math.min(2, tier(0)));
+  hall(books, path(books) - 2, 25, tier(3));
+  hall(lab, path(lab) - 3, 15, Math.min(2, tier(4)));
+  if (land?.kind === "妖族")
+    for (let i = 0; i < 6; i++)
+      pine(books - 43 + i * 16, path(books) - 39, 13 + (i % 3) * 4, false);
   for (let i = 0; i < 3; i++)
     box(
-      474 + i * 3,
-      path(505) - i * 3,
+      altar - 31 + i * 3,
+      path(altar) - i * 3,
       62 - i * 6,
       3,
       i == 2 ? "#aab7a5" : "#576666",
     );
-  for (let x of [488, 522]) {
-    box(x, path(505) - 33, 3, 27, red);
-    box(x, path(505) - 10, 4, 5, ink);
+  for (let x of [altar - 17, altar + 17]) {
+    box(x, path(altar) - 33, 3, 27, red);
+    box(x, path(altar) - 10, 4, 5, ink);
   }
-  roof(506, path(505) - 33, 26);
+  roof(altar + 1, path(altar) - 33, 26);
+  if (tier(5) > 1) roof(altar + 1, path(altar) - 46, 18);
+  if (tier(2) > 1) {
+    box(water - 14, path(water) - 7, 30, 4, ink);
+    box(water - 14, path(water) - 7, 30, 1, lit);
+  }
+  for (const s of lots ?? [])
+    if (s.tier === 3) {
+      box(s.x + 20, path(s.x) - 31, 1, 30, ink);
+      box(s.x + 21, path(s.x) - 30, 6, 12, "#bb4927");
+      box(s.x + 23, path(s.x) - 27, 2, 5, lit);
+    }
+  for (const s of lots?.slice(6) ?? []) {
+    const x = s.x,
+      y = path(x) - 4;
+    if (s.kind === "pond") {
+      oval(x, y - 2, 18, 4, "#49655c");
+      oval(x, y - 3, 15, 3, "#69babc");
+      box(x - 7, y - 4, 11, 1, "#fff1ce");
+    } else if (s.kind === "inn") {
+      hall(x, y, 10, 1);
+    } else if (s.kind === "grove") {
+      pine(x, y, 28, true);
+      for (let k = -13; k <= 13; k += 5) box(x + k, y - 6, 1, 7, ink);
+      box(x - 14, y - 4, 28, 1, lit);
+    } else {
+      box(x - 6, y - 23, 13, 24, ink);
+      box(x - 5, y - 22, 11, 22, "#788f87");
+      box(x - 8, y - 2, 17, 3, ink);
+      for (let k = 0; k < 4; k++) box(x - 1, y - 19 + k * 4, 3, 2, lit);
+    }
+  }
 
-  for (let x = 119; x < 177; x += 5) {
+  for (let x = field - 19 - tier(1) * 3; x < field + 19 + tier(1) * 3; x += 5) {
     let y = path(x) - 3,
       h = 5 + N(6);
     box(x, y - h, 1, h + 1, "#45653a");
