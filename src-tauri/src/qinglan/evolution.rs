@@ -89,6 +89,21 @@ impl Qinglan {
         self.offices(tick);
     }
     pub fn valid(&self) -> bool {
+        if self.tales.len() > 12
+            || self
+                .tales
+                .iter()
+                .any(|t| t.turns.is_empty() || t.turns.len() > 6 || t.route.is_some_and(|v| v >= 5))
+            || self.market.specialty >= 2
+            || self.market.stock.iter().any(|&n| n > 18)
+            || self.market.log.len() > 6
+            || self
+                .disciples
+                .iter()
+                .any(|d| d.life.wish.route >= if self.guild.is_some() { 5 } else { 4 })
+        {
+            return false;
+        }
         if let Some(g) = &self.guild {
             return self.guild_valid(g);
         }

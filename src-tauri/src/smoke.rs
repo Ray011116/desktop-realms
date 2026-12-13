@@ -2,6 +2,7 @@
 use super::*;
 use std::thread::sleep;
 pub fn position_panel(app: &AppHandle, window: &tauri::WebviewWindow) -> Result<(), String> {
+    window.set_focusable(false).map_err(|e| e.to_string())?;
     let primary = app.primary_monitor().map_err(|e| e.to_string())?;
     let screens = app.available_monitors().map_err(|e| e.to_string())?;
     let monitor = screens
@@ -139,7 +140,7 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let (tx, rx) = std::sync::mpsc::channel();
     panel.eval_with_callback("document.querySelector('.observeHead h2')?.textContent+' '+document.querySelector('.journal')?.innerText",move|s|{let _=tx.send(s);})?;
     let status = rx.recv_timeout(Duration::from_secs(2))?;
-    if !status.contains("跟随 · ") || !status.contains("炼气") {
+    if !status.contains("跟随 · ") || !status.contains("炼气") || !status.contains("心愿") {
         return Err(format!("follow failed {status}").into());
     }
     println!("Follow + journal OK");
@@ -577,6 +578,29 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     sleep(Duration::from_millis(150));
     click("确认 10 年")?;
     wait(|v| v.world.tick == 2400 && v.points.len() == 1)?;
+    let check_page = |js: &str| -> Result<(), Box<dyn std::error::Error>> {
+        for _ in 0..40 {
+            let (tx, rx) = std::sync::mpsc::channel();
+            panel.eval_with_callback(js.to_string(), move |s| {
+                let _ = tx.send(s);
+            })?;
+            if rx.recv_timeout(Duration::from_secs(2))? == "true" {
+                return Ok(());
+            }
+            sleep(Duration::from_millis(100))
+        }
+        Err(format!("Panel condition failed: {js}").into())
+    };
+    check_page("document.querySelector('.market')?.textContent.includes('市价') && document.querySelectorAll('.leagueList button').length>=6")?;
+    click("牵挂")?;
+    check_page("document.querySelectorAll('.annual button').length>0 && document.querySelectorAll('.gazette select option').length===10")?;
+    click("人物与家系")?;
+    check_page("document.querySelectorAll('.portraitBook nav button').length>=9")?;
+    click("到他身边")?;
+    check_page("document.querySelector('.wishline')?.textContent.includes('心愿') && !!document.querySelector('.taleBook, .kinbar')")?;
+    click("全景")?;
+    check_page("document.querySelector('.taleBook')?.textContent.includes('失手')")?;
+    println!("Aspirations, market, leagues, decade of issues, biography follow and story log OK");
     click("公会")?;
     sleep(Duration::from_millis(320));
     let (tx, rx) = std::sync::mpsc::channel();

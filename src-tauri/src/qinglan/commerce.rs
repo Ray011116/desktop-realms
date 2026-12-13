@@ -58,7 +58,9 @@ impl Qinglan {
                 .saturating_sub(u32::from(disruption))
                 .min(18);
         }
-        m.treasury = (m.treasury + 3).min(150);
+        if m.treasury < 150 {
+            m.treasury = (m.treasury + 3).min(150);
+        }
         m.quote()
     }
     fn consume(&mut self, tick: u64) {

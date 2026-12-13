@@ -1,0 +1,42 @@
+name: Publish verified Windows bundle
+
+on:
+  push:
+    tags: [v0.2.10]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch the locally tested binary and verify it against the tagged manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          archive="DesktopRealms-${tag#v}-Windows-x64.zip"
+          git fetch --no-tags --depth=1 origin "refs/heads/verified-bundle/$tag"
+          git show "FETCH_HEAD:$archive" > "$archive"
+          cp "releases/$tag/SHA256SUMS" .
+          sha256sum --check --strict SHA256SUMS
+          unzip -tq "$archive"
+          unzip -p "$archive" DesktopRealms.exe | sha256sum
+      - name: Publish the tag, Windows ZIP and checksum
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          archive="DesktopRealms-${tag#v}-Windows-x64.zip"
+          gh release create "$tag" "$archive" SHA256SUMS --verify-tag --title "桌上万象 $tag · 活着的世界" --notes-file "releases/$tag/notes.md"

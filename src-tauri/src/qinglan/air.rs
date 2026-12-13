@@ -267,6 +267,23 @@ impl Air {
             );
         }
         for (i, r) in world.regions.iter().enumerate() {
+            if let Some(tale) = r.tales.iter().find(|t| {
+                t.finished
+                    && t.turns
+                        .last()
+                        .is_some_and(|e| save.tick.saturating_sub(e.0) <= 180)
+            }) {
+                if let Some((at, line)) = tale.turns.last() {
+                    candidate(
+                        i,
+                        *at,
+                        89,
+                        "后续",
+                        (&tale.actor, tale.uid),
+                        &format!("{} · {line}", tale.topic),
+                    );
+                }
+            }
             for e in r
                 .milestones
                 .iter()

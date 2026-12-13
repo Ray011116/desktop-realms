@@ -367,7 +367,9 @@ impl Rules for Qinglan {
             let uid = d.life.uid;
             let wish = &mut d.life.wish;
             wish.init(self.land.seed, uid, false, &d.life.nature);
-            let achieved = matches!((wish.route, d.task), (0, 浇田) | (2, 送药)) && d.carrying
+            let achieved = ((wish.route == 0 && d.task == 浇田)
+                || (wish.route == 2 && d.task == 送药 && self.herbs < 5))
+                && d.carrying
                 || wish.route == 1 && d.task == 研读
                 || wish.route == 3 && d.task == 炼丹 && self.herbs > 0;
             let result = match d.task {

@@ -11,6 +11,8 @@ mod desktop;
 mod guild;
 mod library;
 mod qinglan;
+#[cfg(test)]
+mod release_tests;
 mod world;
 type Save = world::World<atlas::Realm>;
 #[cfg(feature = "smoke")]

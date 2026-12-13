@@ -203,6 +203,8 @@ impl Default for Realm {
 impl Realm {
     pub fn valid(&self) -> bool {
         (6..=12).contains(&self.regions.len())
+            && self.book.issues.len() <= 12
+            && self.book.retired.len() <= 96
             && self.watches.len() <= 12
             && self.watches.iter().all(|w| w.region < self.regions.len())
             && self.regions.iter().all(|r| {
