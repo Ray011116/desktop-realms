@@ -1,4 +1,5 @@
 import { Library } from "./Library";
+import { weather } from "./atmosphere";
 import React, { useState, useEffect } from "react";
 import { rank, type View, type Command, landmarks, dormant } from "./model";
 import { Landscape } from "./Landscape";
@@ -567,13 +568,21 @@ export function Floating({
     v.prefs.tour && v.tourSite != null
       ? landmarks(world?.state.land)?.[v.tourSite]
       : undefined;
-  const current = v.prefs.tour
-    ? site
-      ? locate(site.x, 2)
-      : home
-    : target
-      ? { ...camera, center: target.x }
-      : camera;
+  const lead =
+    v.closeup?.uid == null
+      ? -1
+      : ds.findIndex((d) => d.life?.uid === v.closeup!.uid && !d.life.away);
+  const current = v.closeup
+    ? lead >= 0
+      ? { center: ds[lead].x, track: lead, zoom: 2 }
+      : locate(v.closeup.x, v.closeup.cue === "兽患" ? 2 : 1)
+    : v.prefs.tour
+      ? site
+        ? locate(site.x, 2)
+        : home
+      : target
+        ? { ...camera, center: target.x }
+        : camera;
   useEffect(() => {
     if (v.prefs.tour) {
       setCamera(home);
@@ -807,11 +816,17 @@ export function Floating({
             <span>{land.kind}</span>
             {land.name}
             <em>
-              {season(world!.tick)} · {Math.floor(world!.tick / 240) + 1}年
+              {season(world!.tick)}
+              {v.prefs.weather ? " · " + weather(v) : ""} ·{" "}
+              {Math.floor(world!.tick / 240) + 1}年
             </em>
             {v.prefs.tour && (
               <b className="tour-label">
-                {enabled ? "巡游暂停" : (site?.name ?? "巡游 · 全景")}
+                {enabled
+                  ? "巡游暂停"
+                  : v.closeup
+                    ? "现场 · " + v.closeup.cue
+                    : (site?.name ?? "巡游 · 全景")}
               </b>
             )}
           </div>

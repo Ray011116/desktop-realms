@@ -2,6 +2,10 @@ import { describe, it, expect } from "vitest";
 import { frameRate, night, sceneWidth, type View } from "./model";
 const example: View = {
   prefs: {
+    highlights: true,
+    bubbles: true,
+    weather: true,
+    wonders: true,
     tour: true,
     dwell: 12,
     broadcast: true,
@@ -43,7 +47,7 @@ describe("light", () => {
 describe("rendering budget", () => {
   it("stops only the hidden view", () => {
     expect(frameRate({ ...example, panelOpen: false }, false)).toBe(0);
-    expect(frameRate({ ...example, panelOpen: false }, true)).toBe(12);
+    expect(frameRate({ ...example, panelOpen: false }, true)).toBe(8);
     expect(frameRate({ ...example, hidden: true }, true)).toBe(0);
     expect(frameRate({ ...example, hidden: true }, false)).toBe(24);
     expect(
@@ -61,7 +65,7 @@ describe("rendering budget", () => {
           { ...example, prefs: { ...example.prefs, lowPower: true } },
           overlay,
         ),
-      ).toBe(overlay ? 4 : 8);
+      ).toBe(overlay ? 3 : 8);
       expect(frameRate({ ...example, interactive: true }, overlay)).toBe(24);
     }
   });

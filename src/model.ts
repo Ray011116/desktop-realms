@@ -1,5 +1,9 @@
 export type Light = "day" | "night" | "auto";
 export interface Preferences {
+  highlights: boolean;
+  bubbles: boolean;
+  weather: boolean;
+  wonders: boolean;
   tour: boolean;
   dwell: number;
   broadcast: boolean;
@@ -144,6 +148,7 @@ export type Guild = {
   }[];
 };
 export interface View {
+  closeup?: { cue: string; uid: number | null; x: number } | null;
   tourSite?: number | null;
   bulletin?: {
     region: number;
@@ -266,7 +271,7 @@ export function frameRate(state: View, overlay: boolean) {
     (overlay ? state.hidden || state.layout.fullscreen : !state.panelOpen)
   )
     return 0;
-  if (overlay && !state.interactive) return state.prefs.lowPower ? 4 : 12;
+  if (overlay && !state.interactive) return state.prefs.lowPower ? 3 : 8;
   return state.prefs.lowPower ? 8 : 24;
 }
 export function sceneWidth(width: number, height: number) {

@@ -72,6 +72,7 @@ fn snapshot(app: AppHandle) -> View {
 }
 #[derive(Serialize, Clone)]
 struct Projected<'a> {
+    closeup: Option<&'a qinglan::air::Closeup>,
     slots: &'a [u32],
     #[serde(rename = "tourSite")]
     tour_site: Option<usize>,
@@ -125,6 +126,11 @@ fn project(v: &View, desktop: bool) -> Projected<'_> {
     use qinglan::cultivation::*;
     let brief = desktop && !v.interactive;
     Projected {
+        closeup: if desktop && v.prefs.tour && v.prefs.highlights {
+            v.air.closeup.as_ref()
+        } else {
+            None
+        },
         slots: if desktop { &[] } else { &v.slots },
         tour_site: if desktop && v.prefs.tour {
             v.air.site(&v.world, region)
@@ -487,6 +493,7 @@ fn change(app: &AppHandle, mut next: View, force: bool) -> Result<(), String> {
         return Ok(());
     }
     if next.prefs.tour != old.prefs.tour
+        || next.prefs.highlights != old.prefs.highlights
         || next.prefs.broadcast != old.prefs.broadcast
         || next.prefs.dwell != old.prefs.dwell
     {
@@ -596,12 +603,16 @@ fn pulse(app: &AppHandle, batch: u64) -> Result<(), String> {
     let serialize =
         |desktop| serde_json::to_string(&project(v, desktop)).map_err(|e| e.to_string());
     let panel = v.panel_open.then(|| serialize(false)).transpose()?;
-    let sampled = !v.interactive && v.prefs.low_power && v.speed >= 5;
-    let desktop = (!v.hidden
-        && !v.layout.fullscreen
-        && (!sampled || v.world.tick.is_multiple_of(v.speed.div_ceil(4))))
-    .then(|| serialize(true))
-    .transpose()?;
+    let sample_every = if v.interactive {
+        1
+    } else if v.prefs.low_power {
+        v.speed.div_ceil(3)
+    } else {
+        v.speed.div_ceil(8)
+    };
+    let desktop = (!v.hidden && !v.layout.fullscreen && v.world.tick.is_multiple_of(sample_every))
+        .then(|| serialize(true))
+        .transpose()?;
     drop(s);
     if let Some(data) = panel {
         app.emit_str_to("panel", "scene", data)

@@ -16,11 +16,127 @@ pub struct Bulletin {
     pub text: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Eq, Ord, Serialize, serde::Deserialize)]
+pub enum Cue {
+    传承,
+    兼修,
+    进阶,
+    筑基,
+    立派,
+    自立,
+    灵灾,
+    兽患,
+    龙盟,
+    破境,
+    离散,
+    新航路,
+    天劫,
+}
+impl super::Qinglan {
+    // Tag the exact event when the rule fires, independent of its localized text.
+    pub(super) fn highlight(&mut self, cue: Cue) {
+        if let Some(event) = self.milestones.front_mut() {
+            event.cue = Some(cue)
+        }
+    }
+}
+#[derive(Clone, PartialEq, Serialize, Debug)]
+pub struct Closeup {
+    pub cue: Cue,
+    pub uid: Option<u32>,
+    pub x: i32,
+    #[serde(skip)]
+    home: usize,
+    #[serde(skip)]
+    era: u32,
+}
+
+impl Air {
+    fn direct(&mut self, save: &Save, region: &mut usize, elapsed: Duration, live: bool) -> bool {
+        self.cooldown = self.cooldown.saturating_sub(elapsed);
+        if let Some(ref cut) = self.closeup {
+            self.hold = self.hold.saturating_sub(elapsed);
+            if !self.hold.is_zero() && save.state.regions[*region].land.era == cut.era {
+                return true;
+            }
+            *region = cut.home;
+            self.closeup = None;
+            self.story = None;
+            self.checked = false;
+            return false;
+        }
+        if !live
+            || !self.cooldown.is_zero()
+            || (save.state.fantasy() && !save.tick.is_multiple_of(20))
+        {
+            return false;
+        }
+        // Only the newest entries from this tick can trigger a cut. No playback after loading or jumping years.
+        let mut best = None;
+        let mut priority = None;
+        for (i, r) in save.state.regions.iter().enumerate() {
+            for e in r.milestones.iter().take_while(|e| e.tick == save.tick) {
+                let Some(cue) = e.cue else { continue };
+                let watched = e.uid != 0
+                    && save
+                        .state
+                        .watches
+                        .iter()
+                        .any(|w| w.region == i && w.uid == e.uid);
+                let score = Some((watched, cue));
+                if score > priority {
+                    priority = score;
+                    best = Some((i, e, cue))
+                }
+            }
+        }
+        let Some((i, event, cue)) = best else {
+            return false;
+        };
+        let r = &save.state.regions[i];
+        let uid = (event.uid != 0).then_some(event.uid);
+        let x = if cue == Cue::兽患 {
+            r.land.coord(5)
+        } else {
+            event.site
+        };
+        self.closeup = Some(Closeup {
+            cue,
+            uid,
+            x,
+            home: *region,
+            era: r.land.era,
+        });
+        *region = i;
+        self.hold = Duration::from_secs(9);
+        self.cooldown = Duration::from_secs(42);
+        let text = if uid.is_some() {
+            format!("{} · {}", event.actor, event.text)
+        } else {
+            event.text.clone()
+        };
+        self.seen.push_front((r.land.name.clone(), text.clone()));
+        self.seen.truncate(18);
+        self.story = Some(Bulletin {
+            source: r.land.name.clone(),
+            region: i,
+            uid,
+            kind: "现场",
+            tick: save.tick,
+            text,
+        });
+        true
+    }
+}
 #[derive(Clone, PartialEq, Default)]
 pub struct Air {
     pub story: Option<Bulletin>,
     seen: VecDeque<(String, String)>,
     last: Option<Instant>,
+    pub closeup: Option<Closeup>,
+    hold: Duration,
+    cooldown: Duration,
+    previous_tick: Option<u64>,
     checked: bool,
     shot: Duration,
     news: Duration,
@@ -29,7 +145,7 @@ pub struct Air {
 }
 impl Air {
     pub fn site(&self, save: &Save, region: usize) -> Option<usize> {
-        if self.phase == 0 {
+        if self.closeup.is_some() || self.phase == 0 {
             return None;
         }
         let n = save.state.regions[region].land.sites.len();
@@ -44,7 +160,8 @@ impl Air {
         })
     }
     pub fn suspend(&mut self) {
-        self.last = None
+        self.last = None;
+        self.previous_tick = None
     }
     pub fn run(
         &mut self,
@@ -57,7 +174,14 @@ impl Air {
             .last
             .replace(now)
             .map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
+        let live = self
+            .previous_tick
+            .replace(save.tick)
+            .is_some_and(|previous| previous + 1 == save.tick);
         if preferences.tour {
+            if preferences.highlights && self.direct(save, region, elapsed, live) {
+                return;
+            }
             self.shot += elapsed;
             if self.shot.as_secs() >= preferences.dwell {
                 self.shot = Duration::ZERO;
@@ -186,6 +310,71 @@ impl Air {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn natural_cutaways_for_both_worlds_resume_same_tour() {
+        for fantasy in [false, true] {
+            let mut w = Save::new_campaign(7102, fantasy);
+            let mut director = Air::default();
+            let p = crate::Preferences::default();
+            let mut area = 4;
+            let start = Instant::now();
+            for _ in 0..24000 {
+                director.run(start, &w, &mut area, &p);
+                if director.closeup.is_some() {
+                    break;
+                }
+                w.advance();
+            }
+            let b = director.story.as_ref().unwrap();
+            assert_eq!(b.kind, "现场");
+            assert_eq!(b.region, area);
+            assert_eq!(b.tick, w.tick);
+            let snapshot = serde_json::to_string(&w).unwrap();
+            assert_eq!(crate::store::decode(&snapshot, 7102).unwrap(), w);
+            let mut loaded = Air::default();
+            loaded.run(start, &w, &mut area, &p);
+            assert!(loaded.closeup.is_none());
+            director.run(start + Duration::from_secs(8), &w, &mut area, &p);
+            assert!(director.closeup.is_some());
+            director.run(start + Duration::from_secs(9), &w, &mut area, &p);
+            assert_eq!(area, 4);
+            assert!(director.closeup.is_none());
+            assert_eq!(serde_json::to_string(&w).unwrap(), snapshot);
+        }
+    }
+    #[test]
+    fn manual_camera_and_hidden_ticks_never_jump() {
+        let mut w = Save::new_campaign(7102, false);
+        let mut a = Air::default();
+        let mut area = 0;
+        let mut p = crate::Preferences::default();
+        let now = Instant::now();
+        for i in 0..5 {
+            w.advance();
+            let r = &mut w.state.regions[3];
+            r.mark(w.tick, 0, 160, "试炼".into());
+            r.highlight(Cue::破境);
+            p.highlights = i != 1;
+            p.tour = i != 2;
+            if i == 3 {
+                a.suspend()
+            }
+            a.run(now, &w, &mut area, &p);
+            assert_eq!(area, if i == 4 { 3 } else { 0 });
+        }
+        for i in 1..=42 {
+            w.advance();
+            let r = &mut w.state.regions[2];
+            r.mark(w.tick, 0, 190, "试炼".into());
+            r.highlight(Cue::破境);
+            a.run(now + Duration::from_secs(i), &w, &mut area, &p);
+            if i < 42 {
+                assert_ne!(area, 2)
+            } else {
+                assert_eq!(area, 2)
+            }
+        }
+    }
     #[test]
     fn tour_uses_wall_time_and_yields_to_manual_control() {
         let w = Save::new_campaign(7102, true);

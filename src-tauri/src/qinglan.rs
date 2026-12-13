@@ -107,6 +107,8 @@ fn first_level() -> u8 {
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 struct Event {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cue: Option<air::Cue>,
     #[serde(default)]
     actor: String,
     #[serde(default)]
@@ -390,6 +392,7 @@ impl Rules for Qinglan {
                 打坐 => "在云台行完一轮吐纳。",
                 _ => "此行未能如愿，重新安排去处。",
             };
+            let breakthrough = d.task == 闭关 && d.founded;
             let mut log = |text: String, milestone: bool| {
                 let entries = if milestone {
                     &mut self.milestones
@@ -397,6 +400,7 @@ impl Rules for Qinglan {
                     &mut self.events
                 };
                 entries.push_front(Event {
+                    cue: breakthrough.then_some(air::Cue::筑基),
                     uid: d.life.uid,
                     actor: d.name.clone(),
                     tick,

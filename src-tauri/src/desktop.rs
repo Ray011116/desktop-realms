@@ -10,6 +10,10 @@ use windows_sys::Win32::{
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Preferences {
+    pub highlights: bool,
+    pub weather: bool,
+    pub bubbles: bool,
+    pub wonders: bool,
     pub tour: bool,
     pub dwell: u64,
     pub broadcast: bool,
@@ -25,6 +29,10 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             tour: true,
+            highlights: true,
+            weather: true,
+            bubbles: true,
+            wonders: true,
             dwell: 12,
             broadcast: true,
             anchor: 320,
@@ -237,6 +245,16 @@ mod tests {
     }
     #[test]
     fn validates_settings() {
+        let legacy: Preferences =
+            serde_json::from_str(r#"{"lowPower":true,"tour":false}"#).unwrap();
+        assert!(
+            legacy.weather
+                && legacy.bubbles
+                && legacy.wonders
+                && legacy.highlights
+                && legacy.low_power
+                && !legacy.tour
+        );
         assert!(Preferences::default().validate().is_ok());
         let bad = Preferences {
             height: 101,

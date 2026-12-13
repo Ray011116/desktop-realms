@@ -202,7 +202,8 @@ impl Realm {
             r.pills = 4
         }
         let msg = format!("{note}在{before}立{}{}。", r.land.kind, r.land.name);
-        self.record(tick, i, msg)
+        self.record(tick, i, msg);
+        self.regions[i].highlight(air::Cue::立派)
     }
 
     fn independent(&mut self, tick: u64, i: usize) {
@@ -221,6 +222,7 @@ impl Realm {
         let msg = format!("{}自立门户，改称{}。", old, l.name);
         self.regions[i].offices(tick);
         self.record(tick, i, msg);
+        self.regions[i].highlight(air::Cue::自立);
     }
 
     pub fn year(&mut self, tick: u64) {
@@ -258,7 +260,13 @@ impl Realm {
                 continue;
             }
             if let Some(msg) = self.regions[i].census(tick) {
-                self.record(tick, i, msg)
+                self.record(tick, i, msg);
+                let cue = if self.regions[i].land.dormant() {
+                    air::Cue::离散
+                } else {
+                    air::Cue::灵灾
+                };
+                self.regions[i].highlight(cue)
             }
         }
         for i in 0..n {

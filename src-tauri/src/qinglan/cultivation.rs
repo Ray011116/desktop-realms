@@ -61,6 +61,7 @@ impl Qinglan {
                     }
                     .into(),
                 );
+                self.highlight(air::Cue::天劫);
             }
             return;
         }
@@ -98,6 +99,7 @@ impl Qinglan {
             msg
         };
         self.mark(tick, i, site, msg);
+        self.highlight(air::Cue::破境);
     }
 }
 

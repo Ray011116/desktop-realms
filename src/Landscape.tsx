@@ -17,6 +17,7 @@ export function Landscape({
   onHover?: (i: number | null) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const bubble = useRef<HTMLSpanElement>(null);
   const scene = useRef<Awaited<ReturnType<typeof createScene>> | null>(null);
   const latest = useRef({ view, camera });
   const drag = useRef<{ start: number; center: number; moved: boolean } | null>(
@@ -26,7 +27,13 @@ export function Landscape({
   useEffect(() => {
     let active = true;
     const el = canvas.current!;
-    createScene(el, overlay, latest.current.view, latest.current.camera)
+    createScene(
+      el,
+      overlay,
+      latest.current.view,
+      latest.current.camera,
+      bubble.current!,
+    )
       .then((s) => {
         if (!active) {
           s.destroy();
@@ -140,6 +147,7 @@ export function Landscape({
             setCamera({ ...camera, zoom: Math.max(2, camera.zoom), track: i });
         }}
       />
+      <span ref={bubble} className="whisper" hidden />
       {error && <p role="alert">{error}</p>}
     </>
   );

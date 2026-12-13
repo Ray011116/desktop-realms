@@ -4,6 +4,9 @@ export function paper(w: number, h: number) {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
+  return brush(canvas);
+}
+export function brush(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d")!;
   function box(
     x: number,

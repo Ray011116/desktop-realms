@@ -6,6 +6,7 @@ import { landscape, paper, path } from "./paint";
 import { starland, town, traveler } from "./starland";
 import { frameRate, night, sceneWidth, type View } from "./model";
 import { type Camera, type Focus, cameraOffset, flightHeight } from "./camera";
+import { atmosphere, speech, weather } from "./atmosphere";
 
 export function disciple(look: number, step: number) {
   const { canvas, box, oval } = paper(21, 24);
@@ -96,6 +97,8 @@ function stageFor(
     world: View["world"],
     progress: number,
     camera: Camera,
+    low: boolean,
+    fair: boolean,
   ) {
     let focus = camera.center;
     let focusLift = 0;
@@ -105,7 +108,7 @@ function stageFor(
     const season = Math.floor((world?.tick ?? 0) / 60) % 4;
     const shades = ["#ffbdc5", "#dbffa1", "#f9a242", "#f5ffff"];
     const height = season === 1 ? 34 : 104;
-    for (let k = 0; k < Math.min(42, width / 52); k++) {
+    for (let k = 0; fair && k < Math.min(low ? 8 : 28, width / 52); k++) {
       const x =
         (k * 139 + Math.sin(t + k) * 6 + t * (season === 3 ? 3 : 7)) % width;
       const y = (k * 433 + t * (season === 1 ? 4 : 9)) % height;
@@ -118,7 +121,7 @@ function stageFor(
       );
       if (season === 0 || season === 2) box(x + 1, y + 1, 1, 1, shades[season]);
     }
-    for (let j = 0; j < width / 135; j++) {
+    for (let j = 0; j < Math.min(low ? 4 : 12, width / 135); j++) {
       const x = ((j * 148 + t * (2 + j * 0.41)) % (width + 172)) - 100,
         y = 54 + (j % 5) * 8;
       oval(x, y, 45, 1, dark ? "#aeccd740" : "#fffbde82");
@@ -227,15 +230,8 @@ function stageFor(
             "#effce4aa",
           );
       }
-    if (world?.state.land && world.state.land.boon_until > world.tick) {
-      for (let i = 0; i < width / 6; i++) {
-        const x = ((i * 113) % width) - center,
-          y = (i * 47 + t * 70) % 104;
-        line(x, y, x - 1, y + 4, "#9acee2a0");
-      }
-    }
     if (dark)
-      for (let i = 0; i < width / 17; i++) {
+      for (let i = 0; i < Math.min(low ? 16 : 58, width / 17); i++) {
         const x = ((i * 137 + Math.sin(t + i) * 6) % width) - center;
         box(x, path(x) - 9 + Math.sin(t + i * 0.2) * 8, 1, 1, "#ffdb84");
       }
@@ -458,6 +454,7 @@ export async function createScene(
   overlay: boolean,
   initial: View,
   initialCamera: Camera,
+  bubble?: HTMLSpanElement,
 ) {
   const renderer = new CanvasRenderer();
   await renderer.init({
@@ -469,6 +466,10 @@ export async function createScene(
     roundPixels: true,
   });
   let scene: ReturnType<typeof stageFor> | undefined;
+  const skyLayer = atmosphere(canvas),
+    talk = bubble ? speech(bubble) : undefined;
+  let cssWidth = canvas.clientWidth,
+    cssHeight = canvas.clientHeight;
   let key = "",
     t = 0,
     last = performance.now(),
@@ -488,9 +489,9 @@ export async function createScene(
       return;
     const now = performance.now();
     const fps = frameRate(state, overlay);
-    if (fps) t += Math.min(0.2, (now - last) / 1000);
+    if (fps) t += Math.min(0.5, (now - last) / 1000);
     last = now;
-    const width = sceneWidth(canvas.clientWidth, canvas.clientHeight);
+    const width = sceneWidth(cssWidth, cssHeight);
     const dark = night(state.prefs.light, new Date().getHours());
     const land = state.world?.state.land;
     const next = [
@@ -529,17 +530,26 @@ export async function createScene(
       };
       if (u >= 1) drift = undefined;
     }
+    const climate = weather(state);
     hits = scene.draw(
       t,
       state.world,
       Math.min(1, ((now - tickStart) * state.speed) / 1000),
       frame,
+      state.prefs.lowPower,
+      state.prefs.weather && climate === "晴",
     );
     renderer.render(scene.stage);
-    canvas.dataset.ready = "true";
+    skyLayer(state, t, climate);
+    talk?.(state, t, frame, hits, width, cssWidth, cssHeight, climate, overlay);
+    if (!canvas.dataset.ready) canvas.dataset.ready = "true";
     if (fps) timer = window.setTimeout(tick, 1000 / fps);
   }
-  const resize = new ResizeObserver(tick);
+  const resize = new ResizeObserver(([entry]) => {
+    cssWidth = entry.contentRect.width;
+    cssHeight = entry.contentRect.height;
+    tick();
+  });
   resize.observe(canvas);
   document.addEventListener("visibilitychange", tick);
   tick();

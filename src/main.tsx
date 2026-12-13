@@ -20,6 +20,10 @@ const overlay = native
 document.body.className = overlay ? "overlay" : "panel";
 const preview: View = {
   prefs: {
+    highlights: true,
+    bubbles: true,
+    weather: true,
+    wonders: true,
     tour: true,
     dwell: 12,
     broadcast: true,
@@ -176,10 +180,11 @@ function App() {
         : "桌面常驻";
   const toggles = [
     ["tour", "自动巡游", "全景、两处地标、下一地区。手动移动或定景会关闭巡游"],
+    ["highlights", "大事运镜", "巡游时遇到大事，切到现场 9 秒后返回"],
     ["broadcast", "事件播报", "穿透时显示各地近况，优先播报牵挂的人物"],
     ["onTop", "始终置顶", "在其他窗口上方显示桌景"],
     ["hideFullscreen", "全屏时避让", "当前屏幕进入全屏时自动隐藏"],
-    ["lowPower", "省电模式", "穿透时 12 帧降至 4 帧，交互时 24 帧降至 8 帧"],
+    ["lowPower", "省电模式", "穿透时 8 帧降至 3 帧，交互时 24 帧降至 8 帧"],
   ] as const;
   return (
     <main className={star ? "stars" : ""} key={String(star)}>
@@ -319,7 +324,7 @@ function App() {
           {" "}
           <div className="settings">
             <section>
-              <h2>山景</h2>
+              <h2>桌景</h2>
               <div className="row">
                 <label htmlFor="monitor">显示器</label>
                 <select
@@ -370,6 +375,34 @@ function App() {
                   ))}
                 </div>
               </div>
+              {(
+                [
+                  [
+                    "weather",
+                    "时令天气",
+                    "随地区与节气变化，天道降雨时优先显示雨景",
+                  ],
+                  ["bubbles", "人物气泡", "偶尔显示人物此刻的想法和打算"],
+                  [
+                    "wonders",
+                    "稀有景象",
+                    "留意天空中的流星、仙鹤、云舟和星翼龙",
+                  ],
+                ] as const
+              ).map(([id, title, hint]) => (
+                <button
+                  role="switch"
+                  aria-checked={p[id]}
+                  key={id}
+                  onClick={() => save({ [id]: !p[id] })}
+                >
+                  <span>
+                    {title}
+                    <small>{hint}</small>
+                  </span>
+                  <i />
+                </button>
+              ))}
             </section>
             <section>
               <h2>常驻</h2>

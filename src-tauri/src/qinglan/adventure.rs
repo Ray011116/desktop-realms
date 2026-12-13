@@ -133,7 +133,7 @@ impl Qinglan {
             }
         }
     }
-    fn expedition(&mut self, tick: u64) -> Option<(String, bool)> {
+    fn expedition(&mut self, tick: u64) -> Option<(String, bool, bool)> {
         let phase = tick % 20;
         let g = self.guild.as_mut().unwrap();
         for d in &mut self.disciples {
@@ -183,7 +183,8 @@ impl Qinglan {
         if !g.success {
             g.danger = (g.danger + 1).min(10)
         }
-        if old < 7 && g.danger >= 7 {
+        let siege = old < 7 && g.danger >= 7;
+        if siege {
             g.changes.push("魔兽逼近，公会优先处理兽患。".into())
         }
         if old >= 7 && g.danger < 7 {
@@ -230,6 +231,7 @@ impl Qinglan {
                 m.experience - before[i].experience
             );
             self.events.push_front(Event {
+                cue: None,
                 tick,
                 who: i,
                 uid: d.life.uid,
@@ -239,7 +241,11 @@ impl Qinglan {
                 milestone: false,
             });
             if before[i].experience < 18 && m.experience >= 18 {
-                moments.push((i, format!("由{}进阶为{}。", JOBS[m.primary], m.job())));
+                moments.push((
+                    i,
+                    format!("由{}进阶为{}。", JOBS[m.primary], m.job()),
+                    Some(air::Cue::进阶),
+                ));
             }
             if before[i].second != m.second {
                 let teacher = g.names[m.mentor.unwrap()].clone();
@@ -247,10 +253,15 @@ impl Qinglan {
                 moments.push((
                     i,
                     format!("师从{teacher}，兼修{}。", JOBS[m.second.unwrap()]),
+                    Some(air::Cue::兼修),
                 ));
             }
             if g.pacts > pact {
-                moments.push((i, format!("取得第{}重龙盟。", g.pacts)))
+                moments.push((
+                    i,
+                    format!("取得第{}重龙盟。", g.pacts),
+                    Some(air::Cue::龙盟),
+                ))
             }
         }
         self.events.truncate(60);
@@ -261,25 +272,28 @@ impl Qinglan {
         for (pos, &i) in g.party.iter().enumerate() {
             for &j in &g.party[..pos] {
                 if g.pairs[i][j] == 3 {
-                    moments.push((i, format!("与{}三度同行，结为默契搭档。", g.names[j])));
-                    moments.push((j, format!("与{}三度同行，结为默契搭档。", g.names[i])));
+                    moments.push((i, format!("与{}三度同行，结为默契搭档。", g.names[j]), None));
+                    moments.push((j, format!("与{}三度同行，结为默契搭档。", g.names[i]), None));
                 }
             }
         }
-        for (i, text) in moments {
+        for (i, text, cue) in moments {
             let path = &mut self.disciples[i].life.path;
             if path.len() >= 20 {
                 path.remove(0);
             }
             path.push(text.clone());
             self.mark(tick, i, self.land.coord(1), text);
+            if let Some(c) = cue {
+                self.highlight(c)
+            }
         }
         if tick.is_multiple_of(240) {
             self.turn_year(tick)
         }
         self.guild.as_mut().unwrap().prepare(tick / 20 + 1);
         self.dispatch(tick);
-        Some((report, historic))
+        Some((report, historic, siege))
     }
     fn turn_year(&mut self, tick: u64) {
         for i in 0..9 {
@@ -328,6 +342,7 @@ impl Qinglan {
             next.life.relic = format!("{}的冒险手札", last);
             self.disciples[i] = next;
             self.mark(tick, i, site, format!("接过{last}的手札，加入公会。"));
+            self.highlight(air::Cue::传承);
         }
     }
 }
@@ -352,9 +367,12 @@ impl Realm {
     }
     pub fn advance_guilds(&mut self, tick: u64) {
         for i in 0..self.regions.len() {
-            if let Some((text, historic)) = self.regions[i].expedition(tick) {
+            if let Some((text, historic, siege)) = self.regions[i].expedition(tick) {
                 if historic {
-                    self.record(tick, i, text)
+                    self.record(tick, i, text);
+                    if siege {
+                        self.regions[i].highlight(air::Cue::兽患)
+                    }
                 } else {
                     self.note(tick, i, text)
                 }
@@ -378,7 +396,8 @@ impl Realm {
                         source.land.name, r.land.name
                     );
                     self.regions.push(r);
-                    self.record(tick, next, msg)
+                    self.record(tick, next, msg);
+                    self.regions[next].highlight(air::Cue::新航路)
                 }
             }
         }

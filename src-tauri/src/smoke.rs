@@ -59,6 +59,7 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         app.run_on_main_thread(move || {
             let mut v = snapshot(h.clone());
             v.prefs.hide_fullscreen = false;
+            v.prefs.highlights = false;
             report(&h, change(&h, v, false));
         })
         .map_err(|e| e.to_string())?;
@@ -627,6 +628,42 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         return Err("News opened wrong region".into());
     }
     println!("Jump from bulletin OK");
+    for fantasy in [false, true] {
+        let mut scene = Save::new_campaign(7102, fantasy);
+        let mut region = 3;
+        let mut air = qinglan::air::Air::default();
+        let now = std::time::Instant::now();
+        for _ in 0..24000 {
+            air.run(now, &scene, &mut region, &Preferences::default());
+            if air.closeup.is_some() {
+                break;
+            }
+            scene.advance();
+        }
+        let story = air.story.as_ref().ok_or("No natural highlight")?.clone();
+        let h = app.clone();
+        app.run_on_main_thread(move || {
+            let mut v = snapshot(h.clone());
+            v.prefs.tour = true;
+            v.prefs.highlights = true;
+            v.interactive = false;
+            v.paused = true;
+            v.desktop_area = region;
+            v.world = scene;
+            report(&h, change(&h, v, false));
+            let mut cut = snapshot(h.clone());
+            cut.air = air;
+            report(&h, change(&h, cut, false));
+        })?;
+        sleep(Duration::from_millis(700));
+        let (tx, rx) = std::sync::mpsc::channel();
+        mountain.eval_with_callback("document.querySelector('.tour-label')?.textContent+'|'+document.querySelector('.bulletin p')?.textContent",move|s|{let _=tx.send(s);})?;
+        let text = rx.recv_timeout(Duration::from_secs(2))?;
+        if !text.contains("现场") || !text.contains(&story.text) {
+            return Err(format!("Closeup failed {text}").into());
+        }
+        println!("Natural event fantasy={fantasy} {text}");
+    }
     Ok(())
 }
 pub fn start(app: AppHandle) {

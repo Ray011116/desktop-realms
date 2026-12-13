@@ -148,6 +148,7 @@ impl Qinglan {
     pub(super) fn mark(&mut self, tick: u64, i: usize, site: i32, text: String) {
         let d = &self.disciples[i];
         self.milestones.push_front(Event {
+            cue: None,
             tick,
             who: i,
             site,
@@ -160,6 +161,7 @@ impl Qinglan {
     }
     pub(super) fn public_record(&mut self, tick: u64, x: i32, text: String) {
         self.milestones.push_front(Event {
+            cue: None,
             tick,
             who: usize::from(u16::MAX),
             actor: self.land.name.clone(),
@@ -260,6 +262,9 @@ impl Qinglan {
             ),
         );
         self.disciples[index] = junior;
+        if calamity {
+            self.highlight(air::Cue::天劫)
+        }
         self.mark(
             tick,
             index,
