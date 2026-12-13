@@ -66,6 +66,9 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         wait(|v| !v.prefs.hide_fullscreen && !v.layout.fullscreen)
     };
     show_test_ridge()?;
+    if panel.title()? != "桌上万象" || mountain.title()? != "桌上万象 · 方寸仙土" {
+        return Err("Unexpected application or initial realm title".into());
+    }
     for w in [&panel, &mountain] {
         let mut result = String::new();
         for _ in 0..30 {
@@ -354,7 +357,7 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     if snapshot(app.clone()).world.tick > before + 10 {
         return Err("checkpoint restored wrong tick".into());
     }
-    click("继续仙山")?;
+    click("继续世界")?;
     wait(|v| !v.paused)?;
     println!("Checkpoints OK");
     let hit_control = |selector: &str| -> Result<(), Box<dyn std::error::Error>> {
@@ -413,7 +416,7 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     println!("WebView2 panel rendered, SQLite + switch IPC OK");
     click("月色")?;
     wait(|v| v.prefs.light == "night")?;
-    click("暂停仙山")?;
+    click("暂停世界")?;
     wait(|v| v.paused)?;
     sleep(Duration::from_millis(300));
     let still = frame(&mountain)?;
@@ -421,7 +424,7 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     if still == "null" || frame(&mountain)? != still {
         return Err("pause failed".into());
     }
-    click("隐藏仙山")?;
+    click("隐藏桌景")?;
     wait(|v| v.hidden)?;
     if mountain.is_visible()? {
         return Err("hide failed".into());
@@ -430,7 +433,7 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     wait(|v| !v.panel_open)?;
     drop(panel);
     sleep(Duration::from_millis(300));
-    if app.get_webview_window("panel").is_some() || app.tray_by_id("peaks").is_none() {
+    if app.get_webview_window("panel").is_some() || app.tray_by_id("desktop-realms").is_none() {
         return Err("tray/close failed".into());
     }
     call("reset")?;
@@ -504,10 +507,14 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     call("pause")?;
     wait(|v| v.paused)?;
     let old = snapshot(app.clone());
-    click("星桥纪行")?;
+    click("咫尺奇境")?;
     wait(|v| {
         v.world.state.fantasy() && v.world.tick == 0 && v.slots.len() == 1 && v.points.is_empty()
     })?;
+    if mountain.title()? != "桌上万象 · 咫尺奇境" {
+        return Err("Overlay title did not follow realm switch".into());
+    }
+    println!("Desktop Realms panel and both overlay titles OK");
     sleep(Duration::from_millis(320));
     click("会长")?;
     wait(|v| v.role == "会长")?;
@@ -669,11 +676,11 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         sleep(Duration::from_millis(1700));
-        if std::env::var_os("PEAKS_BENCH").is_some() {
+        if std::env::var_os("REALMS_BENCH").is_some() {
             let h = app.clone();
             app.run_on_main_thread(move || {
                 let mut v = snapshot(h.clone());
-                if std::env::var("PEAKS_BENCH").as_deref() == Ok("stars") {
+                if std::env::var("REALMS_BENCH").as_deref() == Ok("stars") {
                     v.world = store::resume(&h.state::<Shared>().lock().unwrap().stars, true, 7102)
                         .unwrap();
                     for _ in 0..4809 {

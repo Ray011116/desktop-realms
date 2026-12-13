@@ -72,7 +72,7 @@ export function Landscape({
         aria-label={
           overlay
             ? view.fantasy
-              ? "星桥纪行"
+              ? "咫尺奇境"
               : "方寸仙土"
             : "拖动游览，点人物跟随，左右键平移，Home 回到全景"
         }

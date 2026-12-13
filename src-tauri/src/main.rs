@@ -534,6 +534,16 @@ fn change(app: &AppHandle, mut next: View, force: bool) -> Result<(), String> {
             report(app, Err(e))
         }
     }
+    if force || old.world.state.fantasy() != next.world.state.fantasy() {
+        let title = if next.world.state.fantasy() {
+            "桌上万象 · 咫尺奇境"
+        } else {
+            "桌上万象 · 方寸仙土"
+        };
+        if let Some(w) = app.get_webview_window("mountain") {
+            w.set_title(title).map_err(|e| e.to_string())?;
+        }
+    }
     next.revision += 1;
     state.lock().unwrap().view = next.clone();
     if next.panel_open {
@@ -753,7 +763,7 @@ fn control(
         return Err("请从面板设置".into());
     }
     if id == "save" {
-        let p = prefs.ok_or("缺少山景参数")?;
+        let p = prefs.ok_or("缺少桌景参数")?;
         p.validate()?;
         let mut v = snapshot(app.clone());
         v.prefs = p;
@@ -772,25 +782,25 @@ fn report(app: &AppHandle, result: Result<(), String>) {
 
 fn tray(app: &AppHandle) -> tauri::Result<()> {
     let item = |id: &str, name: &str| MenuItem::with_id(app, id, name, true, None::<&str>);
-    let show = item("show", "打开桌上仙山")?;
-    let toggle = item("toggle", "显示 / 隐藏仙山")?;
+    let show = item("show", "打开桌上万象")?;
+    let toggle = item("toggle", "显示 / 隐藏桌景")?;
     let interact = item("interact", "切换桌面交互 / 穿透")?;
-    let pause = item("pause", "暂停 / 继续仙山")?;
+    let pause = item("pause", "暂停 / 继续世界")?;
     let power = item("power", "切换省电模式")?;
     let tour = item("tour", "切换自动巡游")?;
     let news = item("broadcast", "切换事件播报")?;
-    let reset = item("reset", "找回仙山并恢复默认")?;
+    let reset = item("reset", "找回桌景并恢复默认")?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let exit = item("exit", "退出桌上仙山")?;
+    let exit = item("exit", "退出桌上万象")?;
     let menu = Menu::with_items(
         app,
         &[
             &show, &interact, &toggle, &pause, &tour, &news, &power, &reset, &sep, &exit,
         ],
     )?;
-    TrayIconBuilder::with_id("peaks")
+    TrayIconBuilder::with_id("desktop-realms")
         .icon(app.default_window_icon().unwrap().clone())
-        .tooltip("桌上仙山 · 左键打开，右键菜单")
+        .tooltip("桌上万象 · Desktop Realms　左键打开，右键菜单")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|a, e| report(a, action(a, e.id.as_ref())))
@@ -920,5 +930,5 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("无法启动桌上仙山");
+        .expect("无法启动桌上万象");
 }

@@ -199,7 +199,7 @@ fn upgrade_061_and_branch_authority() {
 }
 #[test]
 fn smoke_fixture() {
-    let Some(path) = std::env::var_os("PEAKS_FIXTURE") else {
+    let Some(path) = std::env::var_os("REALMS_FIXTURE") else {
         return;
     };
     let is_fantasy = std::env::var_os("STAR_FIXTURE").is_some();

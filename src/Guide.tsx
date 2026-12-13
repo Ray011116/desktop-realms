@@ -14,7 +14,7 @@ export function Guide({ view }: { view: View }) {
     return (
       <aside className="guide">
         <div className="intro">
-          <strong>星桥纪行</strong>
+          <strong>咫尺奇境</strong>
           <span>
             {land.name} · 第 {1 + Math.floor(view.world!.tick / 240)} 年 ·{" "}
             {1 + Math.floor((view.world!.tick % 240) / 20)} 月
@@ -57,7 +57,7 @@ export function Guide({ view }: { view: View }) {
         <div className="steps">
           <div>
             <b>一　选一位门人</b>
-            点击山景里的人跟随。再点关注，牵挂页会留住他的故事。
+            点击桌景里的人跟随。再点关注，牵挂页会留住他的故事。
           </div>
           <div>
             <b>二　看一方山河</b>

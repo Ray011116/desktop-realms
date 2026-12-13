@@ -7,4 +7,4 @@ assert.equal(v,lock.version);
 assert.equal(v,lock.packages[""].version);
 assert.equal(v,JSON.parse(read("src-tauri/tauri.conf.json")).version);
 assert.equal(v,read('src-tauri/Cargo.toml').match(/^version = "([^"]+)"/m)?.[1]);
-console.log("Immortal Peaks v"+v);
+console.log("Desktop Realms v"+v);

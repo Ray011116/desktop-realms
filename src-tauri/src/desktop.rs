@@ -52,7 +52,7 @@ impl Preferences {
             || !(8..=28).contains(&self.height)
             || !matches!(self.light.as_str(), "auto" | "day" | "night")
         {
-            return Err("未知的山景参数".into());
+            return Err("未知的桌景参数".into());
         }
         Ok(())
     }

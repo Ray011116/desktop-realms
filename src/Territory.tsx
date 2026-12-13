@@ -623,7 +623,7 @@ export function Floating({
               onClick={() => command("theme", v.fantasy ? 0 : 1)}
               title="保存并切换世界观"
             >
-              {v.fantasy ? "去方寸仙土" : "去星桥纪行"}
+              {v.fantasy ? "去方寸仙土" : "去咫尺奇境"}
             </button>
             <button
               title="上一处"

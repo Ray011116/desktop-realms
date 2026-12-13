@@ -196,16 +196,16 @@ function App() {
             {land?.name[1] ?? "寸"}
           </b>
           <div>
-            <h1>桌上仙山</h1>
+            <h1 title="Desktop Realms">桌上万象</h1>
             <small>
-              {star ? "星桥纪行" : "方寸仙土"} · {land?.name ?? "观山"}　v
+              {star ? "咫尺奇境" : "方寸仙土"} · {land?.name ?? "观山"}　v
               {pkg.version}
             </small>
           </div>
         </div>
         {native && (
           <div role="group" className="worlds" aria-label="世界观">
-            {["方寸仙土", "星桥纪行"].map((name, i) => (
+            {["方寸仙土", "咫尺奇境"].map((name, i) => (
               <button
                 key={name}
                 aria-pressed={i === Number(star)}
@@ -233,22 +233,10 @@ function App() {
             {settings ? (star ? "返回观旅" : "返回观山") : "桌面设置"}
           </button>
           <button onClick={() => act("pause")}>
-            {star
-              ? view.paused
-                ? "继续世界"
-                : "暂停世界"
-              : view.paused
-                ? "继续仙山"
-                : "暂停仙山"}
+            {view.paused ? "继续世界" : "暂停世界"}
           </button>
           <button onClick={() => act("toggle")}>
-            {star
-              ? view.hidden
-                ? "显示桌景"
-                : "隐藏桌景"
-              : view.hidden
-                ? "显示仙山"
-                : "隐藏仙山"}
+            {view.hidden ? "显示桌景" : "隐藏桌景"}
           </button>
         </div>
       </header>
@@ -346,7 +334,7 @@ function App() {
                 </select>
               </div>
               <div className="row">
-                <label htmlFor="height">山景高度</label>
+                <label htmlFor="height">桌景高度</label>
                 <output>
                   {p.height}%　{l.height} px
                 </output>
@@ -497,7 +485,7 @@ function App() {
                     停止跟随
                   </button>
                 ) : (
-                  <small>拖动山景或按 ← → 游览，点人物跟随</small>
+                  <small>拖动桌景或按 ← → 游览，点人物跟随</small>
                 )}
                 {native && (
                   <div className="rates" aria-label="世界速度">

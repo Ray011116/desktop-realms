@@ -61,7 +61,7 @@ export function Library({ v, command }: { v: View; command: Command }) {
   return (
     <>
       <div className="strip">
-        <h2>{v.fantasy ? "星桥纪行" : "方寸仙土"}</h2>
+        <h2>{v.fantasy ? "咫尺奇境" : "方寸仙土"}</h2>
         <small>第 {1 + Math.floor(v.world!.tick / 240)} 年 · 每年 240 步</small>
         <select
           aria-label="存档"
