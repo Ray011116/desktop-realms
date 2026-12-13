@@ -25,7 +25,12 @@ export function Journal({
       {d ? (
         <div className="personal">
           <span>
-            炼气{d.level}层　{d.level >= 9 ? "圆满" : d.progress + " / 100"}
+            {d.founded
+              ? "筑基初期"
+              : "炼气" +
+                d.level +
+                "层　" +
+                (d.level >= 9 ? "圆满" : d.progress + " / 100")}
           </span>
           <span>精力　{d.energy} / 4</span>
           <span className="reason" title="出发时的决定">
@@ -34,6 +39,9 @@ export function Journal({
         </div>
       ) : (
         <div className="resources">
+          <span title="丰水期每 24 步回泉，枯水期每 90 步回泉">
+            {world.state.dry ? "枯水" : "丰水"} · 灵泉 {world.state.spring} / 3
+          </span>
           <span>田水　{water} / 6</span>
           <span>药材　{herbs} 株</span>
           <span>成丹　{pills} 枚</span>

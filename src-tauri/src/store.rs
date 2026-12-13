@@ -30,7 +30,7 @@ pub fn read_world(db: &Connection) -> Result<Save, Box<dyn std::error::Error>> {
     )?;
     // Keep the original alpha.1/2 row intact. A damaged new row must never silently fall back.
     let raw: Option<(String,String)> = db
-        .query_row("SELECT id,json FROM worlds WHERE id IN ('qinglan-2','qinglan-1') ORDER BY id DESC LIMIT 1", [], |r| {
+        .query_row("SELECT id,json FROM worlds WHERE id IN ('qinglan-3','qinglan-2','qinglan-1') ORDER BY id DESC LIMIT 1", [], |r| {
             Ok((r.get(0)?,r.get(1)?))
         })
         .optional()?;
@@ -38,8 +38,11 @@ pub fn read_world(db: &Connection) -> Result<Save, Box<dyn std::error::Error>> {
         return Ok(Save::default());
     };
     let mut world: Save = serde_json::from_str(&raw)?;
-    if key == "qinglan-1" && world.ruleset_id == "qinglan" && world.ruleset_version == 1 {
-        world.ruleset_version = 2;
+    if key != format!("qinglan-{}", world.ruleset_version) {
+        return Err("存档版本与槽位不匹配".into());
+    }
+    if matches!(world.ruleset_version, 1 | 2) && world.ruleset_id == "qinglan" {
+        world.ruleset_version = 3;
     }
     if !world.compatible() {
         return Err("青岚山存档版本不兼容，已保留原存档".into());
@@ -48,7 +51,7 @@ pub fn read_world(db: &Connection) -> Result<Save, Box<dyn std::error::Error>> {
 }
 pub fn save_world(db: &Connection, w: &Save) -> Result<(), String> {
     db.execute(
-        "INSERT OR REPLACE INTO worlds (id,json) VALUES ('qinglan-2',?1)",
+        "INSERT OR REPLACE INTO worlds (id,json) VALUES ('qinglan-3',?1)",
         [serde_json::to_string(w).map_err(|e| e.to_string())?],
     )
     .map_err(|e| e.to_string())?;

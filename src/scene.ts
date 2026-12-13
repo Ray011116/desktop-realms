@@ -102,11 +102,13 @@ function stageFor(viewport: number, dark: boolean, overlay: boolean) {
     }
     for (const x of [222, 576]) {
       const y = path(x) + 3;
-      box(x - 1, y, 13, 48, "#527e85");
-      box(x + 2, y, 4, 48, "#bce0da");
-      for (let j = 0; j < 19; j++)
+      const flow = x === 222 ? (world?.state.spring ?? 3) : 3;
+      const span = flow * 3 + 2;
+      box(x - 1, y, span + 2, 48, "#527e85");
+      if (flow > 0) box(x + 1, y, flow + 1, 48, "#bce0da");
+      for (let j = 0; j < flow * 6; j++)
         box(
-          x + ((j * 7) % 11),
+          x + ((j * 7) % span),
           y + ((j * 13 + t * 19) % 40),
           1,
           5,
@@ -142,7 +144,17 @@ function stageFor(viewport: number, dark: boolean, overlay: boolean) {
       frames.forEach((p, j) => (p.visible = j === f));
       const actor = frames[f];
       actor.scale.x = (d ? dx : Math.cos(phase)) >= 0 ? 1 : -1;
-      const seated = d && !walking && d.task === "打坐";
+      const seated = d && !walking && (d.task === "打坐" || d.task === "闭关");
+      if (d?.founded || (!walking && d?.task === "闭关")) {
+        for (let j = 0; j < 6; j++)
+          box(
+            center + x + Math.sin(j * 3 + t) * 9,
+            path(x) - ((j * 7 + t * 9) % 24),
+            1,
+            2,
+            d.founded ? "#ffca52" : "#9dfbf7",
+          );
+      }
       actor.scale.y = seated ? 0.8 : 1;
       actor.position.set(center + x, path(x) + (seated ? -6 : 2));
       hits.push({ x, y: actor.y - 11 });

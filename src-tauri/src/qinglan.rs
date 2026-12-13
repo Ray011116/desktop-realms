@@ -12,6 +12,7 @@ enum Task {
     取水,
     浇田,
     小憩,
+    闭关,
 }
 
 impl Task {
@@ -21,7 +22,7 @@ impl Task {
             Self::送药 => 378,
             Self::炼丹 => 410,
             Self::研读 => 288,
-            Self::打坐 => 504,
+            Self::打坐 | Self::闭关 => 504,
             Self::取水 => 227,
             Self::浇田 => 163,
             Self::小憩 => 96,
@@ -44,6 +45,12 @@ pub struct Disciple {
     progress: u32,
     #[serde(default = "first_level")]
     level: u8,
+    #[serde(default)]
+    founded: bool,
+    #[serde(default)]
+    yielded: bool,
+    #[serde(default)]
+    pledged: bool,
 }
 fn first_level() -> u8 {
     1
@@ -77,13 +84,20 @@ impl Disciple {
             .into(),
             progress: 0,
             level: 1,
+            founded: false,
+            yielded: false,
+            pledged: false,
         }
     }
     fn set(&mut self, task: Task, index: usize, reason: &str) {
         self.reason = reason.into();
         self.task = task;
         self.target = task.destination() + index as i32 * 4 - 8;
-        self.left = 6 + index as u8;
+        self.left = if task == Task::闭关 {
+            24
+        } else {
+            6 + index as u8
+        };
     }
 }
 
@@ -93,10 +107,50 @@ pub struct Qinglan {
     water: u8,
     herbs: u8,
     pills: u64,
+    #[serde(default = "full_spring")]
+    spring: u8,
+    #[serde(default)]
+    dry: bool,
     #[serde(default)]
     events: VecDeque<Event>,
     #[serde(default)]
     milestones: VecDeque<Event>,
+}
+fn full_spring() -> u8 {
+    3
+}
+
+// Each spring charge can supply a single trip to the field or one retreat.
+// Check stocks at completion; another disciple may have arrived first.
+fn retreat(
+    d: &mut Disciple,
+    protects_field: bool,
+    spring: &mut u8,
+    water: &mut u8,
+    pills: &mut u64,
+) -> &'static str {
+    if *spring == 0 {
+        return "泉水已被取走，暂缓筑基，护脉丹留在药庐。";
+    }
+    if *pills == 0 {
+        return "护脉丹已被同门取用，暂缓筑基。";
+    }
+    if protects_field && !d.yielded && *water <= 3 && *spring == 1 {
+        *spring -= 1;
+        *water += 3;
+        d.yielded = true;
+        return "见灵田缺水，让出最后一份泉水灌田，推迟筑基。";
+    }
+    *spring -= 1;
+    *pills -= 1;
+    d.founded = true;
+    if d.yielded {
+        "上次让泉救田，今日以一份泉水、一枚丹药筑基。"
+    } else if *spring == 0 && *water <= 2 {
+        "以最后一份泉水和一枚丹药筑基，灵田要等下一次回泉。"
+    } else {
+        "借一份泉水与一枚护脉丹，筑基成功。"
+    }
 }
 impl Qinglan {
     pub fn omit_journal(&mut self) {
@@ -118,6 +172,8 @@ impl Default for Qinglan {
             water: 3,
             herbs: 1,
             pills: 0,
+            spring: full_spring(),
+            dry: false,
             events: VecDeque::new(),
             milestones: VecDeque::new(),
         }
@@ -125,9 +181,19 @@ impl Default for Qinglan {
 }
 impl Rules for Qinglan {
     const ID: &'static str = "qinglan";
-    const VERSION: u32 = 2;
+    const VERSION: u32 = 3;
     fn advance(&mut self, tick: u64) {
         use Task::*;
+        self.dry = (tick / 180) % 2 == 1;
+        if self.dry && tick.is_multiple_of(30) {
+            self.water = self.water.saturating_sub(1);
+        }
+        if self.dry && tick.is_multiple_of(60) {
+            self.spring = self.spring.saturating_sub(1);
+        }
+        if tick.is_multiple_of(if self.dry { 90 } else { 24 }) {
+            self.spring = (self.spring + 1).min(3);
+        }
         for (i, d) in self.disciples.iter_mut().enumerate() {
             if d.x != d.target {
                 d.x += (d.target - d.x).clamp(-8, 8);
@@ -137,6 +203,8 @@ impl Rules for Qinglan {
             if d.left > 0 {
                 continue;
             }
+            let was_yielded = d.yielded;
+            let promise = d.pledged;
             let result = match d.task {
                 采药 if self.water > 0 => {
                     self.water -= 1;
@@ -148,10 +216,19 @@ impl Rules for Qinglan {
                     d.carrying = false;
                     "把一株青芝交到了药庐。"
                 }
-                取水 => {
+                取水 if self.spring > 0 => {
+                    self.spring -= 1;
                     d.carrying = true;
                     "从清泉挑起一担水。"
                 }
+                取水 => "泉眼暂时干涸，这趟未取到水。",
+                闭关 => retreat(
+                    d,
+                    promise,
+                    &mut self.spring,
+                    &mut self.water,
+                    &mut self.pills,
+                ),
                 浇田 if d.carrying => {
                     self.water = (self.water + 3).min(6);
                     d.carrying = false;
@@ -185,7 +262,17 @@ impl Rules for Qinglan {
                 });
                 entries.truncate(60);
             };
-            log(result.into(), false);
+            log(
+                result.into(),
+                d.task == 闭关 && (d.founded || d.yielded != was_yielded),
+            );
+            if !promise && !d.founded && d.task == 打坐 && self.dry && self.water <= 2 && i != 3 {
+                d.pledged = true;
+                log(
+                    "从云台望见缺水的药田，许诺筑基时若只剩一份泉水，愿先救田一次。".into(),
+                    true,
+                )
+            }
             if d.level < 9 {
                 d.progress += match d.task {
                     研读 => 10,
@@ -206,12 +293,18 @@ impl Rules for Qinglan {
                 0 if d.carrying => (送药, "青芝已经采下，要趁新鲜送到药庐。"),
                 1 if d.carrying => (浇田, "水已经挑好，先送到灵田。"),
                 _ if d.energy == 0 => (小憩, "精力耗尽，先回居舍歇息。"),
+                _ if d.level == 9 && !d.founded && self.spring > 0 && self.pills > 0 => {
+                    (闭关, "炼气圆满，泉水和丹药都有余，去云台闭关。")
+                }
                 0 if self.water > 0 && self.herbs < 5 => (采药, "田里有水，药庐也还放得下新药。"),
-                1 if self.water < 5 => (取水, "灵田水量不足五份，得再去挑一担。"),
+                1 if self.water < 5 && self.spring > 0 => {
+                    (取水, "灵田水量不足五份，得再去挑一担。")
+                }
                 3 if self.herbs > 0 => (炼丹, "药庐有青芝可用，准备开炉。"),
                 _ if d.task == 研读 => (打坐, "刚在经阁读过心法，去云台亲自试试。"),
                 0 if self.water == 0 => (研读, "田水用尽，等水的工夫先读药谱。"),
                 0 => (研读, "药庐已备足五株青芝，腾出时间读药谱。"),
+                1 if self.spring == 0 => (研读, "泉眼暂时干涸，先去经阁等回泉。"),
                 1 => (研读, "田水充足，今日有空去经阁。"),
                 3 => (研读, "药庐缺青芝，先去经阁校对丹方。"),
                 _ => (研读, "下一轮吐纳之前，先去经阁温习心法。"),
@@ -234,12 +327,42 @@ mod tests {
             assert!(w.state.disciples.iter().all(|d| (80..=560).contains(&d.x)));
         }
         assert!(w.state.pills > 100);
+        assert!(w.state.disciples.iter().all(|d| d.founded));
+        assert!(
+            w.state.disciples.iter().any(|d| d.yielded),
+            "no voluntary irrigation"
+        );
         assert_eq!(w.state.events.len(), 60);
         assert!(w
             .state
             .disciples
             .iter()
             .all(|d| d.level == 9 && !d.reason.is_empty()));
+    }
+    #[test]
+    fn last_charge_has_two_possible_uses() {
+        for protects in [true, false] {
+            let mut d = Disciple::new("试", 504, Task::闭关);
+            let (mut s, mut w, mut p) = (1, 1, 1);
+            retreat(&mut d, protects, &mut s, &mut w, &mut p);
+            assert_eq!(
+                (s, w, p, d.founded),
+                if protects {
+                    (0, 4, 1, false)
+                } else {
+                    (0, 1, 0, true)
+                }
+            );
+            if protects {
+                retreat(&mut d, true, &mut s, &mut w, &mut p);
+                assert!(!d.founded);
+                assert_eq!(p, 1);
+                s = 1;
+                retreat(&mut d, true, &mut s, &mut w, &mut p);
+                assert!(d.founded);
+                assert_eq!((s, p), (0, 0));
+            }
+        }
     }
     #[test]
     fn reasons_and_results_are_tied_to_actual_choices() {

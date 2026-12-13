@@ -28,10 +28,13 @@ export interface View {
         progress: number;
         energy: number;
         reason: string;
+        founded: boolean;
       }[];
       events: Entry[];
       milestones: Entry[];
       water: number;
+      spring: number;
+      dry: boolean;
       herbs: number;
       pills: number;
     };
