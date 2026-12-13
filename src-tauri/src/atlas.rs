@@ -204,7 +204,11 @@ impl Realm {
             && self.watches.len() <= 12
             && self.watches.iter().all(|w| w.region < self.regions.len())
             && self.regions.iter().all(|r| {
-                r.land.owner.is_none_or(|i| {
+                r.banner.leader.is_none_or(|i| {
+                    self.regions
+                        .get(i)
+                        .is_some_and(|s| s.banner.leader.is_none() && !s.land.dormant())
+                }) && r.land.owner.is_none_or(|i| {
                     self.regions
                         .get(i)
                         .is_some_and(|s| s.land.owner == Some(i) && !s.land.dormant())
@@ -317,6 +321,7 @@ impl Rules for Realm {
         if self.fantasy() {
             self.advance_guilds(tick);
             self.markets(tick);
+            self.councils(tick);
             return;
         }
         for region in &mut self.regions {
@@ -344,5 +349,6 @@ impl Rules for Realm {
             self.collect_stories(tick)
         }
         self.markets(tick);
+        self.councils(tick);
     }
 }

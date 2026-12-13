@@ -164,6 +164,7 @@ export type Guild = {
   }[];
 };
 export interface View {
+  leagues?: [number | null, number][];
   closeup?: { cue: string; uid: number | null; x: number } | null;
   tourSite?: number | null;
   bulletin?: {
@@ -218,6 +219,14 @@ export interface View {
   world?: {
     tick: number;
     state: {
+      banner?: {
+        leader: number | null;
+        since: number;
+        power: number;
+        tension: number;
+        transfers: number;
+        last: string;
+      };
       market?: {
         stock: number[];
         price: number[];

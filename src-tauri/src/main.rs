@@ -72,6 +72,7 @@ fn snapshot(app: AppHandle) -> View {
 }
 #[derive(Serialize, Clone)]
 struct Projected<'a> {
+    leagues: Vec<(Option<usize>, u32)>,
     closeup: Option<&'a qinglan::air::Closeup>,
     slots: &'a [u32],
     #[serde(rename = "tourSite")]
@@ -126,6 +127,14 @@ fn project(v: &View, desktop: bool) -> Projected<'_> {
     use qinglan::cultivation::*;
     let brief = desktop && !v.interactive;
     Projected {
+        leagues: if desktop {
+            vec![]
+        } else {
+            r.regions
+                .iter()
+                .map(|r| (r.banner.leader, r.banner.power))
+                .collect()
+        },
         closeup: if desktop && v.prefs.tour && v.prefs.highlights {
             v.air.closeup.as_ref()
         } else {

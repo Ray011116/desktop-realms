@@ -11,6 +11,7 @@ pub mod chronicle;
 mod commerce;
 pub mod cultivation;
 mod evolution;
+pub mod league;
 mod settlement;
 mod society;
 mod tales;
@@ -165,6 +166,8 @@ impl Disciple {
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 pub struct Qinglan {
     #[serde(default)]
+    pub banner: league::Banner,
+    #[serde(default)]
     market: commerce::Market,
     #[serde(default)]
     tales: VecDeque<tales::Tale>,
@@ -301,6 +304,7 @@ impl Default for Qinglan {
         use Task::*;
         Self {
             land: Land::default(),
+            banner: Default::default(),
             market: Default::default(),
             tales: VecDeque::new(),
             guild: None,

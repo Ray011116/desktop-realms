@@ -741,3 +741,12 @@
     padding-inline: 6px;
   }
 }
+.leagueList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+.leagueList button {
+  text-align: left;
+}

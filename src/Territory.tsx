@@ -204,6 +204,7 @@ export function Orders({
 
 export function Atlas({ v, command }: Props) {
   const market = v.world!.state.market;
+  const council = v.world!.state.banner;
   const land = v.world!.state.land!;
   const [mode, setMode] = useState(false);
   const [years, setYears] = useState(0);
@@ -352,6 +353,48 @@ export function Atlas({ v, command }: Props) {
                 })
             ) : (
               <small>还没有往来。盟友优先救援，交恶时停止互助。</small>
+            )}
+          </div>
+        </details>
+      )}
+      {council && !dormant(land) && (
+        <details className="manual councils">
+          <summary>
+            {v.fantasy ? "商路同盟" : "山河盟"} ·{" "}
+            {council.leader != null
+              ? "盟主 " + v.map?.[council.leader]?.name
+              : v.leagues?.some(([j]) => j === v.region)
+                ? "本地领盟"
+                : "独立"}
+            　影响力 {council.power}　
+            {council.tension ? "离心 " + council.tension + "/3" : ""}
+          </summary>
+          <p>
+            {council.last ||
+              "每年评议一次，人口、声望、商贸和危机决定各地的影响力。"}
+          </p>
+          <small>
+            盟内互济和会费走市库。缺货、争端或成员势力反超会积累离心。地方身份和指令权限独立。
+          </small>
+          <div className="leagueList">
+            {v.leagues?.map(([head, power], i) =>
+              dormant(v.map?.[i]) ? null : (
+                <button
+                  key={i}
+                  onClick={() => command("visit", i)}
+                  aria-pressed={i === v.region}
+                >
+                  <strong>
+                    {v.map?.[i].name} · {power}
+                  </strong>
+                  <br />
+                  {head != null
+                    ? "归盟 " + v.map?.[head].name
+                    : v.leagues?.some(([id]) => id === i)
+                      ? "领盟"
+                      : "独立"}
+                </button>
+              ),
             )}
           </div>
         </details>
