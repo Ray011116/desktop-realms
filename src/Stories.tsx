@@ -46,9 +46,10 @@ export function Stories({
       )}
       {!stories.length && (
         <section className="blank">
-          <h2>想记住哪位门人？</h2>
+          <h2>想记住哪位{v.fantasy ? "旅人" : "门人"}？</h2>
           <p>
-            在观山点选人物，再点「关注」。离开这里或切换地区后，仍能查阅他的经历。
+            在{v.fantasy ? "观旅" : "观山"}
+            点选人物，再点「关注」。离开这里或切换地区后，仍能查阅他的经历。
           </p>
         </section>
       )}

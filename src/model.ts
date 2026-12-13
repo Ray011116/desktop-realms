@@ -185,6 +185,8 @@ export interface View {
   world?: {
     tick: number;
     state: {
+      danger?: number;
+      quest?: number;
       guild?: Guild;
       chief?: number;
       bonds?: {

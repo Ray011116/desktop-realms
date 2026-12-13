@@ -64,8 +64,10 @@ export function Landscape({
         ref={canvas}
         aria-label={
           overlay
-            ? "方寸仙土"
-            : "拖动游览，点弟子跟随，左右键平移，Home 回到全景"
+            ? view.fantasy
+              ? "星桥纪行"
+              : "方寸仙土"
+            : "拖动游览，点人物跟随，左右键平移，Home 回到全景"
         }
         tabIndex={overlay ? -1 : 0}
         onKeyDown={(e) => {
@@ -158,7 +160,7 @@ export function Navigation({
 }) {
   const here = anchor === camera.center;
   return (
-    <nav className="navigation" aria-label="游览方寸仙土">
+    <nav className="navigation" aria-label="游览当前世界">
       <div className="places">
         <button onClick={() => setCamera(home)}>全景</button>
         {[...sites]

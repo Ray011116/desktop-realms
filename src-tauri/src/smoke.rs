@@ -32,9 +32,20 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             }
             sleep(Duration::from_millis(100));
         }
-        Err("UI response timeout".into())
+        let v = snapshot(app.clone());
+        if let Some(panel) = app.get_webview_window("panel") {
+            let _ = panel.eval_with_callback("document.body.innerText.slice(0,600)", |s| {
+                println!("Panel at timeout {s}")
+            });
+            sleep(Duration::from_millis(250));
+        }
+        Err(format!(
+            "UI response timeout at tick {} speed {} area {}/{} anchor {} interactive {} role {} fantasy {}",
+            v.world.tick, v.speed, v.area, v.desktop_area, v.prefs.anchor, v.interactive, v.role, v.world.state.fantasy()
+        ))
     };
     let click = |name: &str| {
+        println!("Panel click {name}");
         app.get_webview_window("panel").unwrap().eval(format!("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.startsWith('{name}'))?.click()"))
     };
     let call = |id: &'static str| {
@@ -179,9 +190,17 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     wait(|v| v.speed == 1)?;
     panel.eval("(()=>{let el=document.querySelector('.zonebar select');el.value='0';el.dispatchEvent(new Event('change',{bubbles:true}))})()")?;
     wait(|v| v.area == 0)?;
-    sleep(Duration::from_millis(200));
+    for _ in 0..40 {
+        let (tx, rx) = std::sync::mpsc::channel();
+        panel.eval_with_callback("document.querySelector('canvas').dataset.region==='0' && [...document.querySelectorAll('.places button')].some(b=>b.textContent==='灵田')",move|s|{let _=tx.send(s);})?;
+        if rx.recv_timeout(Duration::from_secs(2))? == "true" {
+            break;
+        }
+        sleep(Duration::from_millis(100))
+    }
+    sleep(Duration::from_millis(160));
     click("灵田")?;
-    sleep(Duration::from_millis(240));
+    sleep(Duration::from_millis(400));
     click("定在桌面")?;
     wait(|v| v.prefs.anchor == v.world.state.regions[0].land.coord(1) as u32)?;
     click("桌面交互")?;
@@ -453,6 +472,81 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     println!("TOPMOST off OK");
     click("始终置顶")?;
     wait(|v| v.prefs.on_top)?;
+    call("pause")?;
+    wait(|v| v.paused)?;
+    let old = snapshot(app.clone());
+    click("星桥纪行")?;
+    wait(|v| {
+        v.world.state.fantasy() && v.world.tick == 0 && v.slots.len() == 1 && v.points.is_empty()
+    })?;
+    sleep(Duration::from_millis(320));
+    click("会长")?;
+    wait(|v| v.role == "会长")?;
+    click("育新")?;
+    wait(|v| v.world.state.regions[0].land.policy == "育新")?;
+    click("造物主")?;
+    wait(|v| v.role == "造物主")?;
+    sleep(Duration::from_millis(180));
+    panel.eval("(()=>{const e=document.querySelector('.orders select');e.selectedIndex=1;e.dispatchEvent(new Event('change',{bubbles:true}))})()")?;
+    sleep(Duration::from_millis(150));
+    click("赐福")?;
+    wait(|v| {
+        v.world.state.regions[0]
+            .guild
+            .as_ref()
+            .is_some_and(|g| g.members[0].experience == 6)
+    })?;
+    click("观察")?;
+    wait(|v| v.role == "观察")?;
+    panel.eval("document.querySelector('.members button').click()")?;
+    sleep(Duration::from_millis(200));
+    click("关注")?;
+    wait(|v| v.world.state.watches.len() == 1)?;
+    click("大陆")?;
+    sleep(Duration::from_millis(180));
+    click("推演 10 年")?;
+    sleep(Duration::from_millis(150));
+    click("确认 10 年")?;
+    wait(|v| v.world.tick == 2400 && v.points.len() == 1)?;
+    click("公会")?;
+    sleep(Duration::from_millis(320));
+    let (tx, rx) = std::sync::mpsc::channel();
+    panel.eval_with_callback(
+        "document.querySelectorAll('.roster button').length",
+        move |s| {
+            let _ = tx.send(s);
+        },
+    )?;
+    if rx.recv_timeout(Duration::from_secs(2))? != "9" {
+        return Err("roster not visible".into());
+    }
+    let saved = snapshot(app.clone());
+    click("桌面交互")?;
+    wait(|v| v.interactive)?;
+    sleep(Duration::from_millis(350));
+    desk(".rail [title=下一处]")?;
+    wait(|v| v.desktop_area == 1 && v.area == 0)?;
+    desk(".crossing")?;
+    wait(|v| !v.world.state.fantasy())?;
+    let back = snapshot(app.clone());
+    if back.world != old.world || back.points != old.points {
+        return Err("cultivation save was altered".into());
+    }
+    sleep(Duration::from_millis(350));
+    desk(".crossing")?;
+    wait(|v| v.world.state.fantasy())?;
+    let next = snapshot(app.clone());
+    if next.world != saved.world || next.points != saved.points || next.role != "观察" {
+        return Err("fantasy save was altered".into());
+    }
+    sleep(Duration::from_millis(350));
+    desk(".pass")?;
+    wait(|v| !v.interactive)?;
+    click("方寸仙土")?;
+    wait(|v| !v.world.state.fantasy())?;
+    call("pause")?;
+    wait(|v| !v.paused)?;
+    println!("Same seed, both switches, watches, guild, divine commands, isolated checkpoints and exact resume OK");
     let tick = snapshot(app.clone()).world.tick;
     click("收起面板")?;
     wait(|v| !v.panel_open)?;
@@ -476,6 +570,14 @@ pub fn start(app: AppHandle) {
             let h = app.clone();
             app.run_on_main_thread(move || {
                 let mut v = snapshot(h.clone());
+                if std::env::var("PEAKS_BENCH").as_deref() == Ok("stars") {
+                    v.world = store::resume(&h.state::<Shared>().lock().unwrap().stars, true, 7102)
+                        .unwrap();
+                    for _ in 0..4809 {
+                        v.world.advance()
+                    }
+                    println!("Fantasy bench, {} regions", v.world.state.regions.len());
+                }
                 v.prefs.hide_fullscreen = false;
                 report(&h, change(&h, v, false));
                 report(&h, panel(&h, false));

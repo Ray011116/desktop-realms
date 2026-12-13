@@ -169,10 +169,10 @@ function App() {
     : l.fullscreen
       ? "全屏避让"
       : view.paused
-        ? "仙山已暂停"
-        : "仙山常驻";
+        ? "世界已暂停"
+        : "桌面常驻";
   const toggles = [
-    ["onTop", "始终置顶", "在其他窗口上方显示仙山"],
+    ["onTop", "始终置顶", "在其他窗口上方显示桌景"],
     ["hideFullscreen", "全屏时避让", "当前屏幕进入全屏时自动隐藏"],
     ["lowPower", "省电模式", "穿透时 12 帧降至 4 帧，交互时 24 帧降至 8 帧"],
   ] as const;
@@ -220,7 +220,7 @@ function App() {
             onClick={() => setSettings(!settings)}
             aria-pressed={settings}
           >
-            {settings ? "返回观山" : "桌面设置"}
+            {settings ? (star ? "返回观旅" : "返回观山") : "桌面设置"}
           </button>
           <button onClick={() => act("pause")}>
             {star
@@ -256,7 +256,7 @@ function App() {
       {land && (
         <div className="zonebar">
           <div className="mini">
-            {["观山", "山河", "门谱", "牵挂"].map((t) => (
+            {["观山", "山河", "门谱", "牵挂"].map((t, i) => (
               <button
                 key={t}
                 aria-pressed={!settings && tab === t}
@@ -265,7 +265,7 @@ function App() {
                   setTab(t);
                 }}
               >
-                {t}
+                {star ? ["观旅", "大陆", "公会", "牵挂"][i] : t}
               </button>
             ))}
             <select
@@ -491,7 +491,9 @@ function App() {
                       ? "外出历练"
                       : d.x === d.target
                         ? d.task
-                        : "前往" + d.task}
+                        : star
+                          ? d.task
+                          : "前往" + d.task}
                   </small>
                 </button>
               ))}

@@ -3,6 +3,7 @@ import { CanvasRenderer, Container, Sprite, Texture } from "pixi.js";
 import "pixi.js/unsafe-eval";
 import { robes, dormant } from "./model";
 import { landscape, paper, path } from "./paint";
+import { starland, town, traveler } from "./starland";
 import { frameRate, night, sceneWidth, type View } from "./model";
 import { type Camera, type Focus, cameraOffset, flightHeight } from "./camera";
 
@@ -60,14 +61,27 @@ function stageFor(
   const width = viewport + 640;
   const stage = new Container();
   const center = Math.round(width / 2) - 320;
-  stage.addChild(sprite(landscape(width, dark, overlay, initial?.state.land)));
+  const land = initial?.state.land;
+  const fantasy = starland(land);
+  stage.addChild(
+    sprite(
+      fantasy
+        ? town(width, dark, overlay, land!)
+        : landscape(width, dark, overlay, land),
+    ),
+  );
   const { canvas, ctx, box, line, oval } = paper(width, 132);
   const fx = stage.addChild(sprite(canvas));
   const people = Array.from(
     { length: initial?.state.disciples.length ?? 5 },
     (_, i) => {
+      const l = initial?.state.disciples[i]?.life;
       const frames = [0, 1, 2].map((s) =>
-        sprite(disciple(initial?.state.disciples[i].life?.appearance ?? i, s)),
+        sprite(
+          fantasy && l
+            ? traveler(l.appearance, l.duty, l.nature, s, l.merit >= 18)
+            : disciple(l?.appearance ?? i, s),
+        ),
       );
       frames.forEach((p) => {
         p.anchor.set(0.5, 1);
@@ -124,6 +138,51 @@ function stageFor(
     const chimney = lots?.[4].x ?? 398,
       spring = lots?.[2].x ?? 226;
     const land = world?.state.land;
+    const danger = world?.state.guild?.danger ?? world?.state.danger ?? 0;
+    const mission = world?.state.guild?.quest ?? world?.state.quest;
+    if (fantasy && (land?.kind === "龙岭" || mission === 5)) {
+      const x = Math.round((t * 16 + 345) % 750) - 45,
+        y = Math.round(22 + Math.sin(t * 1.7) * 5);
+      // The far wing beats behind the banked body. The tail follows a slower arc.
+      for (const side of [-1, 1]) {
+        const lift = 12 + side * 4 + Math.sin(t * 4 + side * 0.4) * 8;
+        for (let j = 0; j < 19; j++) {
+          const h = lift * Math.sin((j / 18) * Math.PI * 0.72);
+          box(
+            x - j + side * 3,
+            y - h,
+            1,
+            Math.max(1, h * (1 - j / 19) + 3),
+            side === 1 ? "#793a42" : "#462d49",
+          );
+        }
+        line(x + side * 3, y, x - 14 + side * 3, y - lift, "#362541", 2);
+      }
+      oval(x, y, 12, 4, "#37213a");
+      line(x + 7, y, x + 13, y - 7, "#37213a", 3);
+      box(x + 12, y - 8, 9, 5, "#37213a");
+      box(x + 16, y - 7, 2, 1, "#ffcf72");
+      line(x + 13, y - 7, x + 9, y - 12, "#37213a", 2);
+      for (let i = 0; i < 27; i++)
+        box(
+          x - 8 - i,
+          y + Math.sin(t * 3 - i / 6) * i * 0.22,
+          2,
+          3 - Math.floor(i / 10),
+          "#37213a",
+        );
+    }
+    if (fantasy && (danger >= 7 || mission === 4)) {
+      for (let i = 0; i < 3; i++) {
+        const x = 535 + i * 24 + Math.round(Math.cos(t * 2 + i) * 7),
+          y = path(x) - 6;
+        oval(x, y, 7, 4, "#483652");
+        box(x - 7, y - 8, 6, 6, "#483652");
+        box(x - 6, y - 6, 2, 1, "#f7bd62");
+        for (const k of [-1, 1])
+          box(x + k * 4, y, 2, 5 + Math.sin(t * 8 + i + k), "#37213a");
+      }
+    }
     // Outer disciples are a bounded visual sample of the annual census.
     const extra = Math.max(0, (land?.population ?? 0) - people.length);
     const walkers = extra ? Math.min(14, Math.ceil(Math.sqrt(extra) * 0.7)) : 0;
@@ -152,21 +211,22 @@ function stageFor(
           "#ffffff66",
         );
       }
-    for (const x of [spring - 4]) {
-      const y = path(x) + 3;
-      const flow = world?.state.spring ?? 3;
-      const span = flow * 3 + 2;
-      box(x - 1, y, span + 2, 48, "#527e85");
-      if (flow > 0) box(x + 1, y, flow + 1, 48, "#bce0da");
-      for (let j = 0; j < flow * 6; j++)
-        box(
-          x + ((j * 7) % span),
-          y + ((j * 13 + t * 19) % 40),
-          1,
-          5,
-          "#effce4aa",
-        );
-    }
+    if (!fantasy)
+      for (const x of [spring - 4]) {
+        const y = path(x) + 3;
+        const flow = world?.state.spring ?? 3;
+        const span = flow * 3 + 2;
+        box(x - 1, y, span + 2, 48, "#527e85");
+        if (flow > 0) box(x + 1, y, flow + 1, 48, "#bce0da");
+        for (let j = 0; j < flow * 6; j++)
+          box(
+            x + ((j * 7) % span),
+            y + ((j * 13 + t * 19) % 40),
+            1,
+            5,
+            "#effce4aa",
+          );
+      }
     if (world?.state.land && world.state.land.boon_until > world.tick) {
       for (let i = 0; i < width / 6; i++) {
         const x = ((i * 113) % width) - center,
@@ -198,9 +258,16 @@ function stageFor(
         return;
       }
       const dx = d ? d.target - d.x : 0;
+      const speed = !fantasy
+        ? 8
+        : d?.task === "集结"
+          ? 100
+          : d?.task === "出发" || d?.task === "归队"
+            ? 64
+            : 18;
       const x = Math.round(
         d
-          ? d.x + Math.max(-8, Math.min(8, dx)) * progress
+          ? d.x + Math.max(-speed, Math.min(speed, dx)) * progress
           : routes[i][0] + Math.sin(phase) * routes[i][1],
       );
       const walking = d ? dx !== 0 : Math.abs(Math.cos(phase)) > 0.23;
@@ -254,7 +321,15 @@ function stageFor(
             tint,
           );
       }
-      actor.scale.y = seated ? 0.8 : 1;
+      actor.scale.y = seated
+        ? 0.8
+        : fantasy && d?.life?.nature === "半身人"
+          ? 0.83
+          : 1;
+      if (fantasy && d && ["集结", "出发", "归队"].includes(d.task)) {
+        oval(center + x, foot - 1, 10, 2, "#ffcf64b0");
+        box(center + x - 8, foot - 1, 17, 1, "#fff7c1");
+      }
       actor.position.set(center + x, foot);
       hits.push({ x, y: actor.y - 11 });
       if (stageLevel) {
@@ -421,9 +496,17 @@ export async function createScene(
       width,
       dark,
       land?.seed,
+      land?.kind,
       land?.era,
       land?.sites.map((s) => s.tier).join(""),
-      state.world?.state.disciples.map((d) => d.life?.appearance).join("/"),
+      state.world?.state.disciples
+        .map(
+          (d) =>
+            d.life?.appearance +
+            "." +
+            Number(starland(land) && (d.life?.merit ?? 0) >= 18),
+        )
+        .join("/"),
     ].join(":");
     if (!scene || key !== next) {
       scene?.stage.destroy({

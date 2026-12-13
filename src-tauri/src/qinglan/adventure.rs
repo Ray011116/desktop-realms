@@ -87,6 +87,7 @@ impl Qinglan {
         let l = &mut self.land;
         l.renown = g.renown.min(100) as i32;
         let q = QUESTS[g.quest];
+        let mut groups = [0; 6];
         for (i, d) in self.disciples.iter_mut().enumerate() {
             let m = &g.members[i];
             let job = m.job();
@@ -118,25 +119,42 @@ impl Qinglan {
                 (Task::练习, format!("研习{job}技艺。"))
             };
             d.set(task, i, &reason, l);
+            if let Some(pos) = g.party.iter().position(|&j| i == j) {
+                d.target = l.coord(1) + 22 * (pos as i32 - 1);
+            } else {
+                let site = match task {
+                    Task::休整 => 0,
+                    Task::采购 => 2,
+                    _ if i % 2 == 0 => 4,
+                    _ => 3,
+                };
+                d.target = l.coord(site) + [-20, 0, 20, -36, 36, 52][groups[site]];
+                groups[site] += 1;
+            }
         }
     }
     fn expedition(&mut self, tick: u64) -> Option<(String, bool)> {
         let phase = tick % 20;
         let g = self.guild.as_mut().unwrap();
-        if phase == 6 || phase == 16 {
-            for &i in &g.party {
+        for d in &mut self.disciples {
+            let speed = match d.task {
+                Task::集结 => 100,
+                Task::出发 | Task::归队 => 64,
+                _ => 18,
+            };
+            d.x += (d.target - d.x).clamp(-speed, speed);
+        }
+        if phase == 5 || phase == 13 {
+            for (slot, &i) in g.party.iter().enumerate() {
                 let d = &mut self.disciples[i];
-                d.task = if phase == 6 {
+                d.task = if phase == 5 {
                     Task::出发
                 } else {
                     Task::归队
                 };
                 d.origin = Some(d.x);
-                d.target = d.task.at(&self.land) + i as i32 * 4 - 12;
+                d.target = d.task.at(&self.land) + 22 * (slot as i32 - 1);
             }
-        }
-        for d in &mut self.disciples {
-            d.x += (d.target - d.x).clamp(-8, 8)
         }
         if phase != 0 {
             return None;

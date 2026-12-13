@@ -202,8 +202,9 @@ fn smoke_fixture() {
     let Some(path) = std::env::var_os("PEAKS_FIXTURE") else {
         return;
     };
-    let mut w = Save::default();
-    for _ in 0..8001 {
+    let is_fantasy = std::env::var_os("STAR_FIXTURE").is_some();
+    let mut w = Save::new_campaign(7102, is_fantasy);
+    for _ in 0..if is_fantasy { 4809 } else { 8001 } {
         w.advance()
     }
     let v = View {

@@ -226,6 +226,8 @@ impl Qinglan {
     }
     pub fn quiet(&self) -> Scenery<'_> {
         Scenery {
+            danger: self.guild.as_ref().map(|g| g.danger),
+            quest: self.guild.as_ref().map(|g| g.quest),
             land: &self.land,
             disciples: self
                 .disciples
@@ -237,6 +239,9 @@ impl Qinglan {
                     task: d.task,
                     founded: d.founded,
                     life: SpriteState {
+                        nature: &d.life.nature,
+                        duty: d.life.duty,
+                        merit: d.life.merit,
                         appearance: d.life.appearance,
                         stage: d.life.stage,
                         away: d.life.away,
@@ -253,23 +258,28 @@ impl Qinglan {
 }
 #[derive(Serialize, Clone)]
 pub struct Scenery<'a> {
+    danger: Option<u32>,
+    quest: Option<usize>,
     land: &'a Land,
-    disciples: Vec<Figure>,
+    disciples: Vec<Figure<'a>>,
     spring: u8,
     events: [(); 0],
     milestones: [(); 0],
 }
 #[derive(Serialize, Clone)]
-struct Figure {
+struct Figure<'a> {
     x: i32,
     target: i32,
     origin: Option<i32>,
     task: Task,
     founded: bool,
-    life: SpriteState,
+    life: SpriteState<'a>,
 }
 #[derive(Serialize, Clone)]
-struct SpriteState {
+struct SpriteState<'a> {
+    nature: &'a str,
+    duty: usize,
+    merit: u32,
     uid: u32,
     appearance: u32,
     stage: u8,
