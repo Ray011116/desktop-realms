@@ -320,6 +320,20 @@
 .atlas .legacy small {
   margin-top: 4px;
 }
+.legacy small.kinship {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.kinship span {
+  color: #784526;
+  background: #f3ead6;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.legacy button strong {
+  min-width: 205px;
+}
 .identity .orders small {
   display: inline;
 }

@@ -50,6 +50,9 @@ pub fn load_seed(db: &Connection, seed: u32) -> Result<Save, String> {
     if w.state.seed != seed || !w.compatible() || !w.state.valid() {
         return Err("存档不兼容，未覆盖原数据".into());
     }
+    for region in &mut w.state.regions {
+        region.offices(w.tick)
+    }
     Ok(w)
 }
 pub fn read_world(db: &Connection) -> Result<Save, Box<dyn std::error::Error>> {

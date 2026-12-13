@@ -41,7 +41,7 @@ export function Journal({
       {d ? (
         <div className="personal">
           <span>
-            {rank(d)} ·{" "}
+            {d.life?.office} · {rank(d)} ·{" "}
             {d.founded
               ? step === 7
                 ? "与天地同寿"

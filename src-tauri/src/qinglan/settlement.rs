@@ -39,6 +39,7 @@ impl Qinglan {
     pub fn new_wild(seed: u32, tick: u64) -> Self {
         let mut r = Self::generate(Land::new(seed, 0, false));
         r.disciples.clear();
+        r.chief = 0;
         r.land.kind = "荒野".into();
         r.land.owner = None;
         r.land.population = 0;
@@ -69,6 +70,8 @@ impl Qinglan {
             next.next_id += 1;
         }
         next.retired = std::mem::take(&mut self.retired);
+        next.chief = 0;
+        next.offices(tick);
         *self = next;
     }
     fn census(&mut self, tick: u64) -> Option<String> {
@@ -129,6 +132,8 @@ impl Qinglan {
             l.population = 0;
             l.renown = 0;
             self.disciples.clear();
+            self.chief = 0;
+            self.bonds.clear();
             return Some(msg);
         }
         if crisis {
@@ -214,6 +219,7 @@ impl Realm {
         l.era += 1;
         l.policy = "放养".into();
         let msg = format!("{}自立门户，改称{}。", old, l.name);
+        self.regions[i].offices(tick);
         self.record(tick, i, msg);
     }
 

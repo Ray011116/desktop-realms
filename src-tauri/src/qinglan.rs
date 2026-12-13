@@ -7,6 +7,7 @@ mod balance;
 pub mod cultivation;
 mod evolution;
 mod settlement;
+mod society;
 
 #[derive(Debug, PartialEq, Clone, Copy, Serialize, Deserialize)]
 enum Task {
@@ -141,6 +142,10 @@ impl Disciple {
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 pub struct Qinglan {
     #[serde(default)]
+    chief: u32,
+    #[serde(default)]
+    bonds: Vec<society::Bond>,
+    #[serde(default)]
     pub land: Land,
     #[serde(default)]
     retired: VecDeque<evolution::Ancestor>,
@@ -257,6 +262,8 @@ impl Default for Qinglan {
         use Task::*;
         Self {
             land: Land::default(),
+            chief: 0,
+            bonds: vec![],
             next_id: 6,
             retired: VecDeque::new(),
             disciples: vec![

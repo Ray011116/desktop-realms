@@ -296,7 +296,7 @@ export function Legacy({
         {state.disciples.map((d, i) => (
           <button key={i} onClick={() => follow(i)}>
             <strong>
-              {d.name} · {d.life?.age} 岁
+              {d.life?.office} · {d.name} · {d.life?.age} 岁
             </strong>
             <span>
               {rank(d)} · {d.life?.nature} ·{" "}
@@ -307,6 +307,24 @@ export function Legacy({
             {d.life?.path.length ? (
               <small>{d.life.path.join("　")}</small>
             ) : null}
+            <small className="kinship">
+              {state.bonds
+                ?.filter((b) => b.a === d.life?.uid || b.b === d.life?.uid)
+                .map((b) => {
+                  const uid = b.a === d.life?.uid ? b.b : b.a;
+                  const other = state.disciples.find(
+                    (m) => m.life?.uid === uid,
+                  );
+                  return (
+                    <span
+                      key={uid}
+                      title={"第 " + (1 + Math.floor(b.since / 240)) + " 年起"}
+                    >
+                      {b.label} · {other?.name}
+                    </span>
+                  );
+                })}
+            </small>
           </button>
         ))}
       </div>

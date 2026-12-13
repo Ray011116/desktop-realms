@@ -6,6 +6,10 @@ pub struct Life {
     pub talent: u8,
     pub appearance: u32,
     pub master: String,
+    #[serde(default)]
+    pub mentor: u32,
+    #[serde(default)]
+    pub office: String,
     pub method: String,
     pub stage: u8,
     #[serde(default)]
@@ -96,6 +100,7 @@ impl Qinglan {
             d.origin = Some(d.x);
             d.target = d.task.at(&r.land);
         }
+        r.offices(0);
         r
     }
     pub fn adopt(&mut self, seed: u32) {
@@ -108,6 +113,7 @@ impl Qinglan {
             d.life.duty = i;
             d.life.appearance = i as u32;
         }
+        self.offices(0);
         for e in self.events.iter_mut().chain(self.milestones.iter_mut()) {
             if let Some(d) = self.disciples.get(e.who) {
                 e.uid = d.life.uid;
@@ -148,19 +154,30 @@ impl Qinglan {
         d.life = Life::new(self.land.seed, id, true);
         d.life.duty = 4;
         d.life.master = m.name.clone();
+        d.life.mentor = m.life.uid;
+        d.life.office = if self.chief == m.life.uid {
+            "亲传"
+        } else {
+            "外门"
+        }
+        .into();
         d.life.method = m.life.method.clone();
         d.target = self.land.coord(3);
         d.reason = format!("刚拜{}为师，到经阁领一卷心法。", m.name);
         d
     }
     fn enroll(&mut self, tick: u64, d: Disciple) {
-        let record = format!("拜{}为师，入门研习心法。", d.life.master);
+        let record = format!(
+            "从普通门人中脱颖而出，拜{}为师，入门研习心法。",
+            d.life.master
+        );
         let index = self.disciples.len();
         self.disciples.push(d);
         self.mark(tick, index, self.land.coord(0), record);
     }
     pub(super) fn succession(&mut self, index: usize, tick: u64, calamity: bool) {
         let source = self.disciples[index].clone();
+        self.forget(source.life.uid);
         let mentor = self
             .disciples
             .iter()
@@ -175,7 +192,11 @@ impl Qinglan {
             .disciples
             .iter()
             .enumerate()
-            .find(|(i, d)| *i != index && d.life.master == source.name)
+            .find(|(i, d)| {
+                *i != index
+                    && (d.life.mentor == source.life.uid
+                        || (d.life.mentor == 0 && d.life.master == source.name))
+            })
             .map(|(i, _)| i);
         let relic = if source.life.relic.is_empty() {
             format!("{}的手札", source.name)
@@ -240,6 +261,7 @@ impl Qinglan {
             for i in 0..self.disciples.len() {
                 self.birthday(i, tick);
             }
+            self.gathering(tick);
             if self.disciples.len() < 7
                 && self.land.population >= 40
                 && self.pills >= 3

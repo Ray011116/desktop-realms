@@ -41,6 +41,8 @@ export type Land = {
   boon_until: number;
 };
 export type Life = {
+  office: string;
+  mentor: number;
   years: number;
   path: string[];
   pouch: number;
@@ -127,6 +129,14 @@ export interface View {
   world?: {
     tick: number;
     state: {
+      chief?: number;
+      bonds?: {
+        a: number;
+        b: number;
+        label: string;
+        score: number;
+        since: number;
+      }[];
       land?: Land;
       retired?: {
         uid: number;
