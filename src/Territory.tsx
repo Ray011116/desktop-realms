@@ -237,6 +237,41 @@ export function Atlas({ v, command }: Props) {
           ))}
         </div>
       )}
+      {!dormant(land) && (
+        <details className="manual">
+          <summary>
+            邦交 · {v.accords?.length ?? 0} 处往来　
+            {(
+              {
+                世家: "商队入丹",
+                王朝: "开仓修渠",
+                妖族: "灵兽采药",
+                分峰: "融雪回泉",
+              } as Record<string, string>
+            )[land.kind] ?? "山门讲道"}{" "}
+            · 每五年一次
+          </summary>
+          <div className="ledger">
+            {v.accords?.length ? (
+              [...v.accords]
+                .sort((a, b) => b.tick - a.tick)
+                .map((e) => {
+                  const id = e.a === v.region ? e.b : e.a;
+                  return (
+                    <button key={id} onClick={() => command("visit", id)}>
+                      <strong>
+                        {v.map![id].name} · {e.label} {e.score}
+                      </strong>
+                      第 {1 + Math.floor(e.tick / 240)} 年 · {e.news}
+                    </button>
+                  );
+                })
+            ) : (
+              <small>还没有往来。盟友优先救援，交恶时停止互助。</small>
+            )}
+          </div>
+        </details>
+      )}
       <div className="road">
         {v.trips?.map((j) => (
           <button

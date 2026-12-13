@@ -59,6 +59,7 @@ struct Projected<'a> {
     world: RegionView<'a>,
     seed: u32,
     map: Vec<&'a atlas::Land>,
+    accords: Vec<&'a qinglan::accord::Accord>,
     trips: &'a [atlas::Journey],
     notices: Option<&'a std::collections::VecDeque<atlas::Notice>>,
     history: Option<&'a std::collections::VecDeque<atlas::Notice>>,
@@ -100,6 +101,14 @@ fn project(v: &View, desktop: bool) -> Projected<'_> {
             },
         },
         seed: r.seed,
+        accords: if desktop {
+            vec![]
+        } else {
+            r.accords
+                .iter()
+                .filter(|a| a.a == region || a.b == region)
+                .collect()
+        },
         map: if brief {
             vec![]
         } else {

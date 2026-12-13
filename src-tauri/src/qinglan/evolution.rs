@@ -262,6 +262,7 @@ impl Qinglan {
                 self.birthday(i, tick);
             }
             self.gathering(tick);
+            self.specialty(tick);
             if self.disciples.len() < 7
                 && self.land.population >= 40
                 && self.pills >= 3
@@ -462,7 +463,12 @@ impl Qinglan {
             self.land.name, event, self.land.renown
         )
     }
-    pub fn aid(regions: &mut [Self], index: usize, tick: u64) -> Option<String> {
+    pub fn aid(
+        regions: &mut [Self],
+        index: usize,
+        tick: u64,
+        edges: &[accord::Accord],
+    ) -> Option<String> {
         if regions[index].spring > 0 {
             return None;
         }
@@ -470,7 +476,13 @@ impl Qinglan {
             .iter_mut()
             .enumerate()
             .filter(|(i, r)| *i != index && !r.land.dormant() && r.pills >= 3)
-            .max_by_key(|(_, r)| r.land.ties + r.land.renown)?;
+            .filter(|(i, _)| accord::affinity(edges, index, *i) > -4)
+            .max_by_key(|(i, r)| {
+                (
+                    accord::affinity(edges, index, *i) >= 5,
+                    r.land.ties + r.land.renown,
+                )
+            })?;
         donor.pills -= 2;
         donor.land.ties = (donor.land.ties + 4).min(100);
         let source = donor.land.name.clone();

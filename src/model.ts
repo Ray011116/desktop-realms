@@ -124,6 +124,14 @@ export interface View {
   role?: string;
   slots?: number[];
   map?: Land[];
+  accords?: {
+    a: number;
+    b: number;
+    score: number;
+    label: string;
+    tick: number;
+    news: string;
+  }[];
   trips?: Journey[];
   notices?: { tick: number; region: number; text: string }[];
   world?: {

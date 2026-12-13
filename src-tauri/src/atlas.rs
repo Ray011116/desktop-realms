@@ -183,6 +183,8 @@ pub struct Journey {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Realm {
     #[serde(default)]
+    pub accords: Vec<crate::qinglan::accord::Accord>,
+    #[serde(default)]
     pub history: VecDeque<Notice>,
     pub seed: u32,
     pub regions: Vec<Qinglan>,
@@ -224,6 +226,7 @@ impl Realm {
         Self {
             seed,
             history: VecDeque::new(),
+            accords: Vec::new(),
             regions,
             notices: VecDeque::new(),
             trips: Vec::new(),
@@ -301,6 +304,7 @@ impl Rules for Realm {
         }
         if tick.is_multiple_of(240) {
             self.year(tick);
+            self.diplomacy(tick);
         }
         if !self.trips.is_empty() || tick % 240 == 60 {
             self.journeys(tick);
@@ -313,7 +317,7 @@ impl Rules for Realm {
             let r = &mut self.regions[i];
             let report = r.encounter(tick);
             self.note(tick, i, report);
-            if let Some(aid) = Qinglan::aid(&mut self.regions, i, tick) {
+            if let Some(aid) = Qinglan::aid(&mut self.regions, i, tick, &self.accords) {
                 self.note(tick, i, aid)
             }
         }
