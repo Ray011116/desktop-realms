@@ -302,7 +302,7 @@ impl Realm {
 }
 impl Rules for Realm {
     const ID: &'static str = "fangcun";
-    const VERSION: u32 = 2;
+    const VERSION: u32 = 3;
     fn advance(&mut self, tick: u64) {
         for region in &mut self.regions {
             region.advance(tick)

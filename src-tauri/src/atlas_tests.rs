@@ -182,7 +182,7 @@ fn upgrade_061_and_branch_authority() {
     db.execute("INSERT INTO soil VALUES(7102,?1)", [v.to_string()])
         .unwrap();
     let upgraded = store::load_seed(&db, 7102).unwrap();
-    assert_eq!(upgraded.ruleset_version, 2);
+    assert_eq!(upgraded.ruleset_version, 3);
     assert_eq!(upgraded.tick, w.tick);
     for (i, owner) in [Some(0), Some(0), None, None, None, Some(5)]
         .into_iter()
@@ -207,6 +207,7 @@ fn smoke_fixture() {
         w.advance()
     }
     let v = View {
+        points: vec![],
         world: w,
         prefs: Preferences::default(),
         layout: Layout::default(),

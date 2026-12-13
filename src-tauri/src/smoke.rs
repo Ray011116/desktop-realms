@@ -303,6 +303,19 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         return Err("year skip failed".into());
     }
     println!("Private inventory, changing schools and years OK");
+    click("手动留档")?;
+    wait(|v| v.points.len() == 2)?;
+    sleep(Duration::from_millis(200));
+    panel.eval("document.querySelectorAll('.points .strip:last-child button')[0].click()")?;
+    sleep(Duration::from_millis(180));
+    click("保留当前并恢复")?;
+    wait(|v| v.paused && v.points.len() == 3 && v.area == 0)?;
+    if snapshot(app.clone()).world.tick > before + 10 {
+        return Err("checkpoint restored wrong tick".into());
+    }
+    click("继续仙山")?;
+    wait(|v| !v.paused)?;
+    println!("Checkpoints OK");
     panel.eval("document.querySelector('.strip button:last-child').click()")?;
     wait(|v| v.slots.len() == 2)?;
     panel.eval("(()=>{let el=document.querySelector('.atlas select'); el.value='7102';el.dispatchEvent(new Event('change',{bubbles:true}))})()")?;

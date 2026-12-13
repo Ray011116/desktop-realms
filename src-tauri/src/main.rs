@@ -6,6 +6,7 @@
 mod atlas;
 #[cfg(test)]
 mod atlas_tests;
+mod checkpoint;
 mod desktop;
 mod qinglan;
 mod world;
@@ -27,6 +28,8 @@ use tauri::{
 struct View {
     #[serde(skip)]
     world: Save,
+    #[serde(skip)]
+    points: Vec<checkpoint::Point>,
     area: usize,
     desktop_area: usize,
     role: String,
@@ -54,6 +57,7 @@ fn snapshot(app: AppHandle) -> View {
 }
 #[derive(Serialize, Clone)]
 struct Projected<'a> {
+    points: &'a [checkpoint::Point],
     #[serde(flatten)]
     view: &'a View,
     world: RegionView<'a>,
@@ -93,6 +97,7 @@ fn project(v: &View, desktop: bool) -> Projected<'_> {
     use qinglan::cultivation::*;
     let brief = desktop && !v.interactive;
     Projected {
+        points: if desktop { &[] } else { &v.points },
         view: v,
         watches: if desktop { &[] } else { &r.watches },
         watching: if brief {
@@ -207,7 +212,21 @@ fn realm(
             };
             v.role = command;
         }
+        "keep" if !desktop => {
+            v.points = checkpoint::keep(&db.lock().unwrap().db, &v.world, "手动")?;
+        }
+        "restore" if !desktop => {
+            (v.world, v.points) = checkpoint::restore(&db.lock().unwrap().db, &v.world, value)?;
+            v.role = "观察".into();
+            v.school = None;
+            v.area = 0;
+            v.desktop_area = 0;
+            v.away = None;
+            v.paused = true;
+            v.speed = 1;
+        }
         "years" if !desktop && matches!(value, 10 | 100) => {
+            v.points = checkpoint::keep(&db.lock().unwrap().db, &v.world, "推演前")?;
             let from = v.world.tick;
             for _ in 0..value * 240 {
                 advance(&mut v)
@@ -236,6 +255,7 @@ fn realm(
             }
             store::save_world(&guard.db, &v.world)?;
             v.slots = store::slots(&guard.db)?;
+            v.points = checkpoint::list(&guard.db, value)?;
             v.role = "观察".into();
             v.school = None;
             v.area = 0;
@@ -357,12 +377,13 @@ fn advance(v: &mut View) {
 
 // The regular clock updates the owned world in place. Never invoke a
 // window operation while holding the state mutex.
-fn pulse(app: &AppHandle) -> Result<(), String> {
+fn pulse(app: &AppHandle, batch: u64) -> Result<(), String> {
     let shared = app.state::<Shared>();
     let prefs = {
         let s = shared.lock().unwrap();
         let v = &s.view;
-        (v.paused || (v.world.tick + 1).is_multiple_of(v.speed)).then(|| v.prefs.clone())
+        (v.paused || batch > 1 || (v.world.tick + 1).is_multiple_of(v.speed))
+            .then(|| v.prefs.clone())
     };
     let measured = prefs
         .as_ref()
@@ -382,9 +403,18 @@ fn pulse(app: &AppHandle) -> Result<(), String> {
     if v.paused {
         return Ok(());
     }
-    advance(v);
+    // Only batch invisible ticks. Preserve all events and the autosave cadence.
+    let steps = if !v.panel_open && (v.hidden || v.layout.fullscreen) {
+        batch.min(v.speed)
+    } else {
+        1
+    };
+    let before = v.world.tick;
+    for _ in 0..steps {
+        advance(v)
+    }
     v.revision += 1;
-    let saved = if v.world.tick.is_multiple_of(30) {
+    let saved = if v.world.tick / 30 != before / 30 {
         store::save_world(db, &v.world)
     } else {
         Ok(())
@@ -604,6 +634,7 @@ fn main() {
             let world = store::read_world(&db)?;
             store::save_world(&db, &world)?;
             let view = View {
+                points: checkpoint::list(&db, world.state.seed)?,
                 world,
                 area: 0,
                 desktop_area: 0,
@@ -638,19 +669,23 @@ fn main() {
             smoke::start(a.clone());
             let handle = a.clone();
             std::thread::spawn(move || loop {
-                let delay = {
+                let (delay, batch) = {
                     let state = handle.state::<Shared>();
                     let guard = state.lock().unwrap();
                     if guard.view.paused {
-                        1000
+                        (1000, 1)
+                    } else if !guard.view.panel_open
+                        && (guard.view.hidden || guard.view.layout.fullscreen)
+                    {
+                        (1000, guard.view.speed)
                     } else {
-                        1000 / guard.view.speed
+                        (1000 / guard.view.speed, 1)
                     }
                 };
                 std::thread::sleep(Duration::from_millis(delay));
                 let h = handle.clone();
                 if handle
-                    .run_on_main_thread(move || report(&h, pulse(&h)))
+                    .run_on_main_thread(move || report(&h, pulse(&h, batch)))
                     .is_err()
                 {
                     break;

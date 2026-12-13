@@ -107,6 +107,7 @@ export function landmarks(l?: Land) {
   }));
 }
 export interface View {
+  points?: { id: number; tick: number; label: string }[];
   watching?: number[];
   watches?: {
     region: number;

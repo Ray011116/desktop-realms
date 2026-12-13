@@ -129,6 +129,7 @@ export function Atlas({ v, command }: Props) {
   const n = Number(seed);
   const [mode, setMode] = useState(false);
   const [years, setYears] = useState(0);
+  const [restore, setRestore] = useState(0);
   const owner = land.owner == null ? null : v.map?.[land.owner];
   const log = mode ? v.history : v.notices;
   return (
@@ -171,6 +172,46 @@ export function Atlas({ v, command }: Props) {
           另开一界
         </button>
       </div>
+      <details className="manual points">
+        <summary>留档与恢复 · {v.points?.length ?? 0} 份</summary>
+        <div className="strip">
+          <button onClick={() => command("keep")}>手动留档</button>
+          <small>
+            手动、推演前、恢复前各保留最近四份。恢复整个世界后暂停。
+          </small>
+        </div>
+        {v.points?.map((p) => (
+          <div className="strip" key={p.id}>
+            <span>
+              第 {1 + Math.floor(p.tick / 240)} 年 · 第 {p.tick} 步　{p.label} ·
+              #{p.id}
+            </span>
+            {restore === p.id ? (
+              <div className="tools">
+                <button
+                  onClick={() => {
+                    command("restore", p.id);
+                    setRestore(0);
+                    setYears(0);
+                  }}
+                >
+                  保留当前并恢复
+                </button>
+                <button onClick={() => setRestore(0)}>取消</button>
+              </div>
+            ) : (
+              <button
+                onClick={() => {
+                  setRestore(p.id);
+                  setYears(0);
+                }}
+              >
+                恢复此档
+              </button>
+            )}
+          </div>
+        ))}
+      </details>
       <div className="lands">
         {v.map?.map((a, i) => (
           <button

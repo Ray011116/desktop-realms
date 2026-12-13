@@ -39,13 +39,19 @@ pub fn load_seed(db: &Connection, seed: u32) -> Result<Save, String> {
     let data: String = db
         .query_row("SELECT json FROM soil WHERE seed=?1", [seed], |r| r.get(0))
         .map_err(|e| e.to_string())?;
-    let mut w: Save = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    decode(&data, seed)
+}
+pub fn decode(data: &str, seed: u32) -> Result<Save, String> {
+    let mut w: Save = serde_json::from_str(data).map_err(|e| e.to_string())?;
     if w.ruleset_id == "fangcun" && w.ruleset_version == 1 && w.state.regions.len() == 6 {
         for (i, r) in w.state.regions.iter_mut().enumerate() {
             r.land.initialize(i);
             r.migrate_ranks();
         }
         w.ruleset_version = 2;
+    }
+    if w.ruleset_id == "fangcun" && w.ruleset_version == 2 {
+        w.ruleset_version = 3;
     }
     if w.state.seed != seed || !w.compatible() || !w.state.valid() {
         return Err("存档不兼容，未覆盖原数据".into());
@@ -59,6 +65,7 @@ pub fn read_world(db: &Connection) -> Result<Save, Box<dyn std::error::Error>> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS worlds(id TEXT PRIMARY KEY,json TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS soil(seed INTEGER PRIMARY KEY,json TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS checkpoints(id INTEGER PRIMARY KEY AUTOINCREMENT,seed INTEGER NOT NULL,tick INTEGER NOT NULL,label TEXT NOT NULL,json TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS current_soil(id INTEGER PRIMARY KEY,seed INTEGER NOT NULL);",
     )?;
     let active: Option<u32> = db
