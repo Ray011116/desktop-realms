@@ -287,6 +287,51 @@
 .atlas .tools {
   flex-wrap: wrap;
 }
+.orders select {
+  font-size: 13px;
+  padding: 3px 6px;
+  max-width: 175px;
+}
+.orders button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.manual {
+  background: #efefe3;
+  padding: 6px 10px;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.manual summary {
+  cursor: pointer;
+  color: var(--jade);
+}
+.manual p {
+  margin: 5px;
+}
+.timeskip {
+  padding: 3px 0;
+}
+.atlas .lands {
+  max-height: 192px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.atlas .legacy small {
+  margin-top: 4px;
+}
+.identity .orders small {
+  display: inline;
+}
+.journal .personal small {
+  width: 100%;
+}
+.atlas .road {
+  flex-wrap: wrap;
+}
+.atlas .strip:last-child {
+  justify-content: flex-start;
+}
 .vista {
   height: clamp(120px, 24vh, 240px);
 }

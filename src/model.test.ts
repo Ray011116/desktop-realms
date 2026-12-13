@@ -40,7 +40,7 @@ describe("light", () => {
 describe("rendering budget", () => {
   it("stops only the hidden view", () => {
     expect(frameRate({ ...example, panelOpen: false }, false)).toBe(0);
-    expect(frameRate({ ...example, panelOpen: false }, true)).toBe(24);
+    expect(frameRate({ ...example, panelOpen: false }, true)).toBe(12);
     expect(frameRate({ ...example, hidden: true }, true)).toBe(0);
     expect(frameRate({ ...example, hidden: true }, false)).toBe(24);
     expect(
@@ -58,7 +58,8 @@ describe("rendering budget", () => {
           { ...example, prefs: { ...example.prefs, lowPower: true } },
           overlay,
         ),
-      ).toBe(8);
+      ).toBe(overlay ? 4 : 8);
+      expect(frameRate({ ...example, interactive: true }, overlay)).toBe(24);
     }
   });
   it("preserves aspect ratio and bounds allocation during resize", () => {

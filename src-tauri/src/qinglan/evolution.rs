@@ -8,6 +8,14 @@ pub struct Life {
     pub master: String,
     pub method: String,
     pub stage: u8,
+    #[serde(default)]
+    pub years: u32,
+    #[serde(default)]
+    pub effort: u32,
+    #[serde(default)]
+    pub pouch: u64,
+    #[serde(default)]
+    pub path: Vec<String>,
     pub merit: u32,
     pub attempts: u32,
     pub away: bool,
@@ -24,13 +32,15 @@ pub struct Ancestor {
     name: String,
     age: u32,
     master: String,
+    #[serde(default)]
+    cause: String,
     heir: String,
     method: String,
     relic: String,
     tick: u64,
 }
 impl Life {
-    fn new(seed: u32, id: u32, young: bool) -> Self {
+    pub(super) fn new(seed: u32, id: u32, young: bool) -> Self {
         let a = roll(seed, id as u64 + 75);
         Self {
             uid: id,
@@ -44,17 +54,23 @@ impl Life {
 }
 impl Qinglan {
     pub fn valid(&self) -> bool {
-        (5..=7).contains(&self.disciples.len())
+        (if self.land.dormant() {
+            self.disciples.is_empty()
+        } else {
+            (5..=7).contains(&self.disciples.len())
+        }) && self.land.population >= self.disciples.len() as u32
             && (6..=8).contains(&self.land.sites.len())
             && self
                 .land
                 .sites
                 .iter()
                 .all(|s| (1..=3).contains(&s.tier) && (0..=640).contains(&s.x))
-            && self
-                .disciples
-                .iter()
-                .all(|d| (0..=640).contains(&d.x) && (0..=640).contains(&d.target))
+            && self.disciples.iter().all(|d| {
+                d.life.stage <= 7
+                    && d.level <= 13
+                    && (0..=640).contains(&d.x)
+                    && (0..=640).contains(&d.target)
+            })
     }
     pub fn count(&self) -> usize {
         self.disciples.len()
@@ -84,6 +100,8 @@ impl Qinglan {
     }
     pub fn adopt(&mut self, seed: u32) {
         self.land.seed = seed;
+        self.land.initialize(0);
+        self.migrate_ranks();
         self.next_id = 6;
         for (i, d) in self.disciples.iter_mut().enumerate() {
             d.life = Life::new(seed, 1 + i as u32, false);
@@ -97,7 +115,7 @@ impl Qinglan {
             }
         }
     }
-    fn mark(&mut self, tick: u64, i: usize, site: i32, text: String) {
+    pub(super) fn mark(&mut self, tick: u64, i: usize, site: i32, text: String) {
         let d = &self.disciples[i];
         self.milestones.push_front(Event {
             tick,
@@ -110,7 +128,7 @@ impl Qinglan {
         });
         self.milestones.truncate(90);
     }
-    fn public_record(&mut self, tick: u64, x: i32, text: String) {
+    pub(super) fn public_record(&mut self, tick: u64, x: i32, text: String) {
         self.milestones.push_front(Event {
             tick,
             who: usize::from(u16::MAX),
@@ -141,7 +159,7 @@ impl Qinglan {
         self.disciples.push(d);
         self.mark(tick, index, self.land.coord(0), record);
     }
-    fn succession(&mut self, index: usize, tick: u64) {
+    pub(super) fn succession(&mut self, index: usize, tick: u64, calamity: bool) {
         let source = self.disciples[index].clone();
         let mentor = self
             .disciples
@@ -173,8 +191,15 @@ impl Qinglan {
             successor.life.method = source.life.method.clone();
         }
         let heir_name = successor.name.clone();
+        let cause = if calamity {
+            "大天劫陨落"
+        } else {
+            "寿尽"
+        };
+        self.pills += source.life.pouch;
         self.retired.push_front(Ancestor {
             uid: source.life.uid,
+            cause: cause.into(),
             name: source.name.clone(),
             age: source.life.age,
             master: source.life.master.clone(),
@@ -189,7 +214,7 @@ impl Qinglan {
             index,
             source.x,
             format!(
-                "寿尽，享年{}岁。{}传给{}。",
+                "{cause}，享年{}岁。{}传给{}。",
                 source.life.age, relic, heir_name
             ),
         );
@@ -213,17 +238,13 @@ impl Qinglan {
         }
         if tick.is_multiple_of(240) {
             for i in 0..self.disciples.len() {
-                let d = &mut self.disciples[i];
-                d.life.age += 1;
-                let span = 82
-                    + u32::from(d.life.talent) * 2
-                    + if d.founded { 45 } else { 0 }
-                    + u32::from(d.life.stage) * 45;
-                if !d.life.away && d.life.age >= span {
-                    self.succession(i, tick)
-                }
+                self.birthday(i, tick);
             }
-            if self.disciples.len() < 7 && self.pills >= 3 && tick.is_multiple_of(1440) {
+            if self.disciples.len() < 7
+                && self.land.population >= 40
+                && self.pills >= 3
+                && tick.is_multiple_of(1440)
+            {
                 let m = self
                     .disciples
                     .iter()
@@ -248,9 +269,8 @@ impl Qinglan {
                     -2
                 })
             .clamp(0, 100);
-            if self.pills >= 4 && self.land.renown >= 38 {
-                if self.land.sites.len() < 8 && tick.is_multiple_of(720) && self.expand(tick, false)
-                {
+            if self.pills >= 6 && self.land.renown >= 38 && tick.is_multiple_of(720) {
+                if self.land.sites.len() < 8 && self.expand(tick, false) {
                     return;
                 }
                 let start = roll(self.land.seed, tick) % 6;
@@ -336,7 +356,7 @@ impl Qinglan {
         self.public_record(tick, x, msg)
     }
     pub fn depart(&mut self, tick: u64, destination: &str) -> Option<(usize, String)> {
-        if self.pills == 0 {
+        if self.pills == 0 || self.land.dormant() {
             return None;
         }
         let i = self
@@ -427,7 +447,7 @@ impl Qinglan {
         let (from, donor) = regions
             .iter_mut()
             .enumerate()
-            .filter(|(i, r)| *i != index && r.pills >= 3)
+            .filter(|(i, r)| *i != index && !r.land.dormant() && r.pills >= 3)
             .max_by_key(|(_, r)| r.land.ties + r.land.renown)?;
         donor.pills -= 2;
         donor.land.ties = (donor.land.ties + 4).min(100);
@@ -441,6 +461,9 @@ impl Qinglan {
         Some(msg)
     }
     pub fn govern(&mut self, tick: u64, cmd: &str) -> Result<String, String> {
+        if self.land.dormant() {
+            return Err("此处尚未形成聚落".into());
+        }
         let msg = match cmd {
             "招徒" => {
                 if self.disciples.len() >= 7 {
@@ -509,7 +532,7 @@ impl Qinglan {
             }
             "造物" => {
                 self.pills += 3;
-                "天道赐下三枚护脉丹。".into()
+                format!("天道赐下三枚护脉丹，收入{}公库。", self.land.name)
             }
             _ => return Err("未知干预".into()),
         };

@@ -49,6 +49,20 @@ pub struct Site {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Land {
+    #[serde(default)]
+    pub population: u32,
+    #[serde(default)]
+    pub owner: Option<usize>,
+    #[serde(default)]
+    pub since: u64,
+    #[serde(default)]
+    pub era: u32,
+    #[serde(default)]
+    pub heritage: usize,
+    #[serde(default)]
+    pub former: Vec<String>,
+    #[serde(default)]
+    pub lean: u32,
     pub seed: u32,
     pub name: String,
     pub kind: String,
@@ -64,6 +78,23 @@ impl Default for Land {
     }
 }
 impl Land {
+    pub fn dormant(&self) -> bool {
+        matches!(self.kind.as_str(), "荒野" | "遗址")
+    }
+    pub fn initialize(&mut self, index: usize) {
+        self.heritage = if (2..=4).contains(&index) { index } else { 0 };
+        self.era = 1;
+        self.population = match index {
+            2 => 300,
+            1 => 16,
+            _ => 25,
+        } + roll(self.seed, 45) % if index == 2 { 650 } else { 108 };
+        self.owner = match index {
+            0 | 1 => Some(0),
+            5 => Some(5),
+            _ => None,
+        };
+    }
     pub fn new(seed: u32, index: usize, legacy: bool) -> Self {
         let kind = ["宗门", "分峰", "王朝", "世家", "妖族", "邻宗"][index];
         let end = ["山", "峰", "朝", "庄", "林", "宗"][index];
@@ -107,7 +138,14 @@ impl Land {
                 built: 0,
             })
             .collect();
-        Self {
+        let mut land = Self {
+            population: 0,
+            owner: None,
+            since: 0,
+            era: 0,
+            heritage: 0,
+            former: vec![],
+            lean: 0,
             seed,
             name,
             kind: kind.into(),
@@ -116,7 +154,9 @@ impl Land {
             policy: "放养".into(),
             ties: 0,
             boon_until: 0,
-        }
+        };
+        land.initialize(index);
+        land
     }
     pub fn coord(&self, index: usize) -> i32 {
         self.sites[index].x
@@ -142,6 +182,8 @@ pub struct Journey {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Realm {
+    #[serde(default)]
+    pub history: VecDeque<Notice>,
     pub seed: u32,
     pub regions: Vec<Qinglan>,
     pub notices: VecDeque<Notice>,
@@ -154,10 +196,19 @@ impl Default for Realm {
 }
 impl Realm {
     pub fn valid(&self) -> bool {
-        self.regions.len() == 6
+        (6..=12).contains(&self.regions.len())
+            && self.regions.iter().all(|r| {
+                r.land.owner.is_none_or(|i| {
+                    self.regions
+                        .get(i)
+                        .is_some_and(|s| s.land.owner == Some(i) && !s.land.dormant())
+                })
+            })
             && self.regions.iter().all(Qinglan::valid)
             && self.trips.iter().all(|j| {
-                j.source < 6 && j.destination < 6 && j.who < self.regions[j.source].count()
+                j.source < self.regions.len()
+                    && j.destination < self.regions.len()
+                    && j.who < self.regions[j.source].count()
             })
     }
     pub fn generate(seed: u32, legacy: Option<Qinglan>) -> Self {
@@ -172,6 +223,7 @@ impl Realm {
         }
         Self {
             seed,
+            history: VecDeque::new(),
             regions,
             notices: VecDeque::new(),
             trips: Vec::new(),
@@ -181,20 +233,14 @@ impl Realm {
         self.notices.push_front(Notice { tick, region, text });
         self.notices.truncate(64);
     }
-    pub fn trim(&mut self, area: usize, history: bool) {
-        for (i, r) in self.regions.iter_mut().enumerate() {
-            if i != area || !history {
-                r.omit_journal();
-            }
-        }
-        if !history {
-            self.notices.clear();
-        }
-    }
     fn journeys(&mut self, tick: u64) {
         if tick % 240 == 60 {
-            let from = ((tick / 240) % 6) as usize;
-            let to = (from + 1 + roll(self.seed, tick) as usize % 5) % 6;
+            let n = self.regions.len();
+            let from = ((tick / 240) % n as u64) as usize;
+            let to = (from + 1 + roll(self.seed, tick) as usize % (n - 1)) % n;
+            if self.regions[to].land.dormant() {
+                return;
+            }
             let target = self.regions[to].land.name.clone();
             if let Some((who, name)) = self.regions[from].depart(tick, &target) {
                 self.trips.push(Journey {
@@ -248,14 +294,22 @@ impl Realm {
 }
 impl Rules for Realm {
     const ID: &'static str = "fangcun";
-    const VERSION: u32 = 1;
+    const VERSION: u32 = 2;
     fn advance(&mut self, tick: u64) {
         for region in &mut self.regions {
             region.advance(tick)
         }
-        self.journeys(tick);
+        if tick.is_multiple_of(240) {
+            self.year(tick);
+        }
+        if !self.trips.is_empty() || tick % 240 == 60 {
+            self.journeys(tick);
+        }
         if tick.is_multiple_of(360) {
-            let i = (roll(self.seed, tick + 23) % 6) as usize;
+            let i = roll(self.seed, tick + 23) as usize % self.regions.len();
+            if self.regions[i].land.dormant() {
+                return;
+            }
             let r = &mut self.regions[i];
             let report = r.encounter(tick);
             self.note(tick, i, report);

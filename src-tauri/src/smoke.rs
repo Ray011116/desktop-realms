@@ -271,6 +271,38 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     click("观察")?;
     wait(|v| v.role == "观察")?;
     println!("Management and creator actions OK");
+    click("天道")?;
+    wait(|v| v.role == "天道")?;
+    sleep(Duration::from_millis(200));
+    panel.eval("(()=>{const el=document.querySelector('.orders select');el.selectedIndex=1;el.dispatchEvent(new Event('change',{bubbles:true}))})()")?;
+    sleep(Duration::from_millis(150));
+    click("赐丹")?;
+    wait(|v| {
+        v.world
+            .state
+            .notices
+            .front()
+            .is_some_and(|n| n.text.contains("行囊"))
+    })?;
+    click("掌门")?;
+    wait(|v| v.school == Some(0))?;
+    panel.eval("document.querySelectorAll('.lands button')[5].click()")?;
+    wait(|v| v.area == 5 && v.school == Some(0))?;
+    sleep(Duration::from_millis(200));
+    click("改任")?;
+    wait(|v| v.school == Some(5))?;
+    click("观察")?;
+    wait(|v| v.school.is_none())?;
+    let before = snapshot(app.clone()).world.tick;
+    click("推演 10 年")?;
+    sleep(Duration::from_millis(180));
+    click("确认 10 年")?;
+    sleep(Duration::from_millis(500));
+    let after = snapshot(app.clone());
+    if after.world.tick < before + 2400 || after.world.state.history.is_empty() {
+        return Err("year skip failed".into());
+    }
+    println!("Private inventory, changing schools and years OK");
     panel.eval("document.querySelector('.strip button:last-child').click()")?;
     wait(|v| v.slots.len() == 2)?;
     panel.eval("(()=>{let el=document.querySelector('.atlas select'); el.value='7102';el.dispatchEvent(new Event('change',{bubbles:true}))})()")?;
@@ -406,6 +438,30 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         sleep(Duration::from_millis(1700));
+        if std::env::var_os("PEAKS_BENCH").is_some() {
+            let h = app.clone();
+            app.run_on_main_thread(move || {
+                let mut v = snapshot(h.clone());
+                v.prefs.hide_fullscreen = false;
+                report(&h, change(&h, v, false));
+                report(&h, panel(&h, false));
+            })
+            .unwrap();
+            for id in ["normal", "power", "toggle"] {
+                let h = app.clone();
+                app.run_on_main_thread(move || report(&h, action(&h, id)))
+                    .unwrap();
+                sleep(Duration::from_secs(4));
+                let v = snapshot(app.clone());
+                println!(
+                    "BENCH {id} {} {} {} {}",
+                    v.panel_open, v.hidden, v.world.tick, v.layout.width
+                );
+                sleep(Duration::from_secs(14));
+            }
+            app.exit(0);
+            return;
+        }
         match check(&app) {
             Ok(()) => {
                 println!("Native smoke passed");

@@ -1,17 +1,19 @@
 import React, { useState } from "react";
 import type { View, Entry } from "./model";
 import { places } from "./camera";
-import { rank } from "./model";
+import { rank, landmarks, dormant } from "./model";
 import { journalEntries, nearestSite } from "./history";
 import "./journal.css";
 
 export function Journal({
   world,
+  ranks,
   person,
   visit,
   away,
 }: {
   world: NonNullable<View["world"]>;
+  ranks: View["ranks"];
   person: number | null;
   visit: (x: number) => void;
   away: View["away"];
@@ -20,7 +22,10 @@ export function Journal({
   const [location, setLocation] = useState("");
   const { disciples, water, herbs, pills, events, milestones } = world.state;
   const d = person === null ? undefined : disciples[person];
-  const sites = world.state.land?.sites ?? places;
+  const land = world.state.land;
+  const sites = landmarks(land) ?? places;
+  const step = d?.life?.stage ?? 0;
+  const span = d?.founded ? ranks?.span[step] : 85 + 2 * (d?.life?.talent ?? 0);
   const shown = journalEntries(
     events,
     milestones,
@@ -36,24 +41,40 @@ export function Journal({
       {d ? (
         <div className="personal">
           <span>
+            {rank(d)} ·{" "}
             {d.founded
-              ? rank(d) +
-                (d.life?.stage === 2
-                  ? ""
-                  : " · " + Math.min(100, d.life?.merit ?? 0) + "/100")
-              : "炼气" +
-                d.level +
-                "层　" +
-                (d.level >= 9 ? "圆满" : d.progress + " / 100")}
+              ? step === 7
+                ? "与天地同寿"
+                : d.life?.merit + " / " + ranks?.need[step]
+              : d.level >= 13
+                ? "圆满"
+                : d.progress + " / 100"}
           </span>
           <span>
-            {d.life?.age}岁 · 精力 {d.energy}/4
+            寿元 {d.life?.age} / {span || "无尽"} 岁 · 行囊 {d.life?.pouch} 丹 ·
+            精力 {d.energy}/4
           </span>
           <span className="reason" title="出发时的决定">
             {d.life?.away
               ? "正在山外历练，行程见山河。"
               : d.reason || "接续旧档，完成当前行动后开始记录缘由。"}
           </span>
+          {ranks && (
+            <small>
+              {!d.founded
+                ? "炼气十三层、年满 28 岁，需一泉一丹筑基"
+                : step === 7
+                  ? "真仙驻世"
+                  : `下一境 ${ranks.names[step + 1]} · 在境 ${d.life?.years} / ${ranks.years[step]} 年 · 渡劫需 ${ranks.cost[step]} 丹${step >= 4 ? " · 每五百年有大天劫" : ""}`}
+            </small>
+          )}
+        </div>
+      ) : dormant(land) ? (
+        <div className="resources">
+          {land?.kind} · {land?.population} 人　
+          {land?.kind === "荒野"
+            ? "散修逐灵脉而来，等待开山。"
+            : "山门已散，静候后来人。"}
         </div>
       ) : (
         <div className="resources">
@@ -62,7 +83,10 @@ export function Journal({
           </span>
           <span>田水　{water} / 6</span>
           <span>药材　{herbs} 株</span>
-          <span>成丹　{pills} 枚</span>
+          <span>公库　{pills} 丹</span>
+          <span>
+            人口 {land?.population} · 关键人物 {disciples.length}
+          </span>
         </div>
       )}
       <div className="journalBar">
@@ -81,10 +105,10 @@ export function Journal({
         {away && away[1] > away[0] && (
           <button
             aria-pressed={mode === "away"}
-            title="只看上次收起面板至重开之间仍保留的记录"
+            title="查看上次收起面板或推演期间仍保留的记录"
             onClick={() => setMode("away")}
           >
-            离开期间
+            期间回顾
           </button>
         )}
         <select

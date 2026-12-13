@@ -1,7 +1,7 @@
 import { CanvasRenderer, Container, Sprite, Texture } from "pixi.js";
 // Pixi's CSP-compatible implementation replaces dynamic code generation.
 import "pixi.js/unsafe-eval";
-import { robes } from "./model";
+import { robes, dormant } from "./model";
 import { landscape, paper, path } from "./paint";
 import { frameRate, night, sceneWidth, type View } from "./model";
 import { type Camera, type Focus, cameraOffset, flightHeight } from "./camera";
@@ -106,16 +106,35 @@ function stageFor(
     const lots = world?.state.land?.sites;
     const chimney = lots?.[4].x ?? 398,
       spring = lots?.[2].x ?? 226;
-    for (let i = 0; i < 8; i++) {
-      const f = (i * 4 + t * 5) % 32;
-      box(
-        chimney + 9 + f * 0.32 + Math.sin(f / 5) * 2,
-        path(chimney) - 26 - ((lots?.[4].tier ?? 1) - 1) * 16 - f,
-        3 + f * 0.24,
-        2,
-        "#ffffff66",
-      );
+    const land = world?.state.land;
+    // Outer disciples are a bounded visual sample of the annual census.
+    const extra = Math.max(0, (land?.population ?? 0) - people.length);
+    const walkers = extra ? Math.min(14, Math.ceil(Math.sqrt(extra) * 0.7)) : 0;
+    for (let j = 0; j < walkers; j++) {
+      const phase =
+        (t * (3 + (j % 4)) + j * 137 + ((land?.seed ?? 0) % 640)) % 1200;
+      const x = Math.round(20 + Math.min(phase, 1200 - phase)),
+        y = path(x) - 3 - (j % 3) * 2;
+      box(x - 3, y - 7, 6, 7, ink);
+      box(x - 2, y - 6, 4, 5, robes[(j + (land?.seed ?? 0)) % robes.length]);
+      box(x - 3, y - 13, 6, 6, ink);
+      box(x - 2, y - 10, 4, 3, "#ebc094");
+      box(x - 2, y - 9, 1, 1, ink);
+      box(x + 1, y - 9, 1, 1, ink);
+      box(x - 1, y - 15, 3, 3, ink);
+      box(x - 2 + (Math.floor(phase) % 2), y, 2, 1, ink);
     }
+    if (!dormant(land))
+      for (let i = 0; i < 8; i++) {
+        const f = (i * 4 + t * 5) % 32;
+        box(
+          chimney + 9 + f * 0.32 + Math.sin(f / 5) * 2,
+          path(chimney) - 26 - ((lots?.[4].tier ?? 1) - 1) * 16 - f,
+          3 + f * 0.24,
+          2,
+          "#ffffff66",
+        );
+      }
     for (const x of [spring - 4]) {
       const y = path(x) + 3;
       const flow = world?.state.spring ?? 3;
@@ -198,8 +217,16 @@ function stageFor(
       actor.scale.x = (d ? dx : Math.cos(phase)) >= 0 ? 1 : -1;
       const seated = d && !walking && (d.task === "打坐" || d.task === "闭关");
       const foot = path(x) + (seated ? -6 : 2) - lift;
-      const tint =
-        stageLevel === 2 ? "#e9b8ff" : stageLevel === 1 ? "#ffe078" : "#93fff1";
+      const tint = [
+        "#93fff1",
+        "#ffe078",
+        "#e9b8ff",
+        "#73ffcf",
+        "#8ecbff",
+        "#ff9561",
+        "#fff2a7",
+        "#ffffff",
+      ][stageLevel];
       if (d?.founded || (!walking && d?.task === "闭关")) {
         for (let j = 0; j < 6; j++)
           box(
@@ -217,7 +244,60 @@ function stageFor(
         const cx = center + x,
           dir = dx < 0 ? -1 : 1;
         // Aura and slipstream stay in world coordinates, behind the character.
-        const radius = stageLevel === 2 ? 13 : 10;
+        const radius = stageLevel >= 2 ? 13 : 10;
+        if (stageLevel >= 3) {
+          // Spirit fire, void gates, law wheel, lotus and immortal sun.
+          const cy = foot - 13;
+          if (stageLevel === 3)
+            for (const k of [-1, 1]) {
+              const py = cy + Math.round(Math.sin(3 * t + k) * 3);
+              oval(cx + k * 15, py, 2, 3, tint);
+              box(cx + k * 15, py - 6, 1, 5, "#e4fff8");
+            }
+          if (stageLevel === 4) {
+            for (const k of [-1, 1]) {
+              line(cx + k * 16, cy - 10, cx + k * 10, cy + 12, tint, 2);
+              line(cx + k * 12, cy - 6, cx + k * 7, cy + 13, "#e0faff");
+            }
+          }
+          if (stageLevel === 5)
+            for (let j = 0; j < 8; j++) {
+              const a = (j * Math.PI) / 4 + t * 0.5;
+              box(
+                cx + Math.sin(a) * 16 - 1,
+                cy + Math.cos(a) * 16 - 1,
+                3,
+                3,
+                tint,
+              );
+            }
+          if (stageLevel === 6)
+            for (let k = -3; k <= 3; k++) {
+              line(
+                cx + k * 2,
+                foot + 3,
+                cx + k * 5,
+                foot - Math.abs(k) * 3,
+                tint,
+                2,
+              );
+              box(cx + k * 5, foot - Math.abs(k) * 3, 2, 2, "#fff");
+            }
+          if (stageLevel === 7) {
+            oval(cx, cy, 19, 19, "#fff4ba50");
+            for (let k = 0; k < 12; k++) {
+              const a = (k * Math.PI) / 6 + t * 0.3;
+              line(
+                cx + Math.sin(a) * 15,
+                cy + Math.cos(a) * 15,
+                cx + Math.sin(a) * 20,
+                cy + Math.cos(a) * 20,
+                "#ffe492",
+                2,
+              );
+            }
+          }
+        }
         for (let j = 0; j < 48; j++) {
           let a = (j * Math.PI) / 24;
           box(
@@ -307,8 +387,14 @@ export async function createScene(
     state = initial;
   function tick() {
     window.clearTimeout(timer);
+    timer = undefined;
+    if (
+      document.hidden ||
+      (overlay && (state.hidden || state.layout.fullscreen))
+    )
+      return;
     const now = performance.now();
-    const fps = document.hidden ? 0 : frameRate(state, overlay);
+    const fps = frameRate(state, overlay);
     if (fps) t += Math.min(0.2, (now - last) / 1000);
     last = now;
     const width = sceneWidth(canvas.clientWidth, canvas.clientHeight);
@@ -318,6 +404,7 @@ export async function createScene(
       width,
       dark,
       land?.seed,
+      land?.era,
       land?.sites.map((s) => s.tier).join(""),
       state.world?.state.disciples.map((d) => d.life?.appearance).join("/"),
     ].join(":");
@@ -355,16 +442,19 @@ export async function createScene(
     },
     update(v: View, nextCamera: Camera) {
       if (v.world?.tick !== state.world?.tick) tickStart = performance.now();
-      const still =
-        frameRate(v, overlay) === 0 && frameRate(state, overlay) === 0;
-      const sameLight = state.prefs.light === v.prefs.light;
+      const defer =
+        timer !== undefined &&
+        frameRate(v, overlay) === frameRate(state, overlay) &&
+        v.region === state.region &&
+        v.seed === state.seed &&
+        v.prefs.light === state.prefs.light;
       state = v;
       const moved =
         nextCamera.zoom !== camera.zoom ||
-        nextCamera.center !== camera.center ||
+        (nextCamera.track === null && nextCamera.center !== camera.center) ||
         nextCamera.track !== camera.track;
       camera = nextCamera;
-      if (still && sameLight && !moved && !state.paused) return;
+      if (defer && !moved) return;
       tick();
     },
     destroy() {

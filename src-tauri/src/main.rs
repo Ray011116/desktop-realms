@@ -30,6 +30,7 @@ struct View {
     area: usize,
     desktop_area: usize,
     role: String,
+    school: Option<usize>,
     slots: Vec<u32>,
     prefs: Preferences,
     layout: Layout,
@@ -59,27 +60,61 @@ struct Projected<'a> {
     seed: u32,
     map: Vec<&'a atlas::Land>,
     trips: &'a [atlas::Journey],
-    notices: &'a std::collections::VecDeque<atlas::Notice>,
+    notices: Option<&'a std::collections::VecDeque<atlas::Notice>>,
+    history: Option<&'a std::collections::VecDeque<atlas::Notice>>,
+    ranks: Option<RankTable>,
     region: usize,
 }
 #[derive(Serialize, Clone)]
 struct RegionView<'a> {
     tick: u64,
-    state: &'a qinglan::Qinglan,
+    state: DisplayRegion<'a>,
+}
+#[derive(Serialize, Clone)]
+#[serde(untagged)]
+enum DisplayRegion<'a> {
+    Full(&'a qinglan::Qinglan),
+    Quiet(qinglan::Scenery<'a>),
+}
+#[derive(Serialize, Clone)]
+struct RankTable {
+    names: [&'static str; 8],
+    need: [u32; 8],
+    years: [u32; 8],
+    span: [u32; 8],
+    cost: [u64; 8],
 }
 fn project(v: &View, desktop: bool) -> Projected<'_> {
     let r = &v.world.state;
     let region = if desktop { v.desktop_area } else { v.area };
+    use qinglan::cultivation::*;
+    let brief = desktop && !v.interactive;
     Projected {
         view: v,
         world: RegionView {
             tick: v.world.tick,
-            state: &r.regions[region],
+            state: if brief {
+                DisplayRegion::Quiet(r.regions[region].quiet())
+            } else {
+                DisplayRegion::Full(&r.regions[region])
+            },
         },
         seed: r.seed,
-        map: r.regions.iter().map(|a| &a.land).collect(),
-        trips: &r.trips,
-        notices: &r.notices,
+        map: if brief {
+            vec![]
+        } else {
+            r.regions.iter().map(|a| &a.land).collect()
+        },
+        trips: if brief { &[] } else { &r.trips },
+        notices: (!brief).then_some(&r.notices),
+        history: (!desktop).then_some(&r.history),
+        ranks: (!desktop).then_some(RankTable {
+            names: RANKS,
+            need: NEED,
+            years: YEARS,
+            span: SPAN,
+            cost: COST,
+        }),
         region,
     }
 }
@@ -95,6 +130,9 @@ fn realm(
     window: tauri::WebviewWindow,
     command: String,
     value: u32,
+    target: Option<u32>,
+    seed: u32,
+    era: u32,
 ) -> Result<(), String> {
     let mut v = snapshot(app.clone());
     let desktop = window.label() == "mountain";
@@ -102,6 +140,9 @@ fn realm(
         return Err("桌面穿透中".into());
     }
     let index = if desktop { v.desktop_area } else { v.area };
+    if v.world.state.seed != seed || v.world.state.regions[index].land.era != era {
+        return Err("世界或地界已变，请重新选择".into());
+    }
     let db = app.state::<Shared>();
     match command.as_str() {
         "pin" if !desktop => v.desktop_area = v.area,
@@ -112,7 +153,35 @@ fn realm(
                 v.area = value as usize
             }
         }
-        "观察" | "掌门" | "天道" => v.role = command,
+        "观察" | "掌门" | "天道" => {
+            if value as usize != index {
+                return Err("地区已切换".into());
+            }
+            v.school = if command == "掌门" {
+                Some(
+                    v.world.state.regions[index]
+                        .land
+                        .owner
+                        .ok_or("请先前往要执掌的宗门或分峰")?,
+                )
+            } else {
+                None
+            };
+            v.role = command;
+        }
+        "years" if !desktop && matches!(value, 10 | 100) => {
+            let from = v.world.tick;
+            for _ in 0..value * 240 {
+                advance(&mut v)
+            }
+            v.away = Some((from, v.world.tick));
+            v.world.state.note(
+                v.world.tick,
+                index,
+                format!("推演了{value}年，兴衰与改名见山河志。"),
+            );
+            store::save_world(&db.lock().unwrap().db, &v.world)?;
+        }
         "switch" | "create" if !desktop => {
             let guard = db.lock().unwrap();
             store::save_world(&guard.db, &v.world)?;
@@ -130,6 +199,7 @@ fn realm(
             store::save_world(&guard.db, &v.world)?;
             v.slots = store::slots(&guard.db)?;
             v.role = "观察".into();
+            v.school = None;
             v.area = 0;
             v.desktop_area = 0;
             v.away = None;
@@ -142,7 +212,8 @@ fn realm(
             let permitted = match v.role.as_str() {
                 "掌门" => {
                     matches!(command.as_str(), "放养" | "传功" | "护田" | "扩建" | "招徒")
-                        && matches!(index, 0 | 1)
+                        && v.school.is_some()
+                        && v.world.state.regions[index].land.owner == v.school
                 }
                 "天道" => matches!(command.as_str(), "降雨" | "点化" | "造物" | "造境"),
                 _ => false,
@@ -151,7 +222,14 @@ fn realm(
                 return Err("当前身份不能在此处执行此操作".into());
             }
             let tick = v.world.tick;
-            let msg = v.world.state.regions[index].govern(tick, &command)?;
+            let r = &mut v.world.state.regions[index];
+            let msg = if let Some(uid) =
+                target.filter(|_| matches!(command.as_str(), "点化" | "造物"))
+            {
+                r.bestow(tick, uid, &command)?
+            } else {
+                r.govern(tick, &command)?
+            };
             v.world.state.note(tick, index, msg);
             store::save_world(&db.lock().unwrap().db, &v.world)?;
         }
@@ -209,11 +287,73 @@ fn change(app: &AppHandle, mut next: View, force: bool) -> Result<(), String> {
         app.emit_to("panel", "scene", project(&next, false))
             .map_err(|e| e.to_string())?;
     }
-    if !next.interactive {
-        next.world.state.trim(next.desktop_area, false);
-    }
     app.emit_to("mountain", "scene", project(&next, true))
         .map_err(|e| e.to_string())
+}
+
+fn advance(v: &mut View) {
+    v.world.advance();
+    if let Some(i) = v.school {
+        if v.world.state.regions[i].land.owner != Some(i) {
+            v.school = None;
+            v.role = "观察".into();
+        }
+    }
+}
+
+// The regular clock updates the owned world in place. Never invoke a
+// window operation while holding the state mutex.
+fn pulse(app: &AppHandle) -> Result<(), String> {
+    let shared = app.state::<Shared>();
+    let prefs = {
+        let s = shared.lock().unwrap();
+        let v = &s.view;
+        (v.paused || (v.world.tick + 1).is_multiple_of(v.speed)).then(|| v.prefs.clone())
+    };
+    let measured = prefs
+        .as_ref()
+        .map(|p| desktop::measure(app, p))
+        .transpose()?;
+    let mut s = shared.lock().unwrap();
+    let State { view: v, db } = &mut *s;
+    if let Some(layout) = measured.filter(|l| *l != v.layout) {
+        let mut next = v.clone();
+        drop(s);
+        next.layout = layout;
+        if !next.paused {
+            advance(&mut next)
+        }
+        return change(app, next, false);
+    }
+    if v.paused {
+        return Ok(());
+    }
+    advance(v);
+    v.revision += 1;
+    let saved = if v.world.tick.is_multiple_of(30) {
+        store::save_world(db, &v.world)
+    } else {
+        Ok(())
+    };
+    let serialize =
+        |desktop| serde_json::to_string(&project(v, desktop)).map_err(|e| e.to_string());
+    let panel = v.panel_open.then(|| serialize(false)).transpose()?;
+    let sampled = !v.interactive && v.prefs.low_power && v.speed >= 5;
+    let desktop = (!v.hidden
+        && !v.layout.fullscreen
+        && (!sampled || v.world.tick.is_multiple_of(v.speed.div_ceil(4))))
+    .then(|| serialize(true))
+    .transpose()?;
+    drop(s);
+    if let Some(data) = panel {
+        app.emit_str_to("panel", "scene", data)
+            .map_err(|e| e.to_string())?;
+    }
+    if let Some(data) = desktop {
+        app.emit_str_to("mountain", "scene", data)
+            .map_err(|e| e.to_string())?;
+    }
+    saved
 }
 
 fn panel(app: &AppHandle, open: bool) -> Result<(), String> {
@@ -290,6 +430,7 @@ fn action(app: &AppHandle, id: &str) -> Result<(), String> {
         "power" => v.prefs.low_power = !v.prefs.low_power,
         "reset" => {
             v.role = "观察".into();
+            v.school = None;
             v.area = 0;
             v.desktop_area = 0;
             v.hidden = false;
@@ -413,6 +554,7 @@ fn main() {
                 area: 0,
                 desktop_area: 0,
                 role: "观察".into(),
+                school: None,
                 slots: store::slots(&db)?,
                 prefs,
                 layout: Layout::default(),
@@ -454,13 +596,7 @@ fn main() {
                 std::thread::sleep(Duration::from_millis(delay));
                 let h = handle.clone();
                 if handle
-                    .run_on_main_thread(move || {
-                        let mut v = snapshot(h.clone());
-                        if !v.paused {
-                            v.world.advance();
-                        }
-                        report(&h, change(&h, v, false))
-                    })
+                    .run_on_main_thread(move || report(&h, pulse(&h)))
                     .is_err()
                 {
                     break;

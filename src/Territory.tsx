@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { rank, type View, type Command } from "./model";
+import { rank, type View, type Command, landmarks, dormant } from "./model";
 import { Landscape } from "./Landscape";
 import { home, locate, type Camera } from "./camera";
 import "./territory.css";
@@ -22,17 +22,30 @@ export function Roles({ v, command }: Props) {
   );
 }
 
-export function Orders({ v, command }: Props) {
+export function Orders({
+  v,
+  command,
+  desktop = false,
+}: Props & { desktop?: boolean }) {
   const land = v.world!.state.land!;
+  const [uid, setUid] = useState(0);
+  const ds = v.world!.state.disciples;
+  const person = ds.find((d) => d.life?.uid === uid);
+  const owner = land.owner == null ? null : v.map?.[land.owner];
+  const school = v.school == null ? null : v.map?.[v.school];
   if (v.role === "观察") return null;
+  if (dormant(land)) return <small>{land.name}尚无聚落，暂时无法下令。</small>;
   return (
     <div className="tools orders">
       <b>
-        {land.name} · {v.role === "掌门" ? land.policy : "天道"}
+        {v.role === "掌门" ? "执掌 " + school?.name : land.name + " · 天道"}
       </b>
       {v.role === "掌门" &&
-        ((v.region ?? 0) < 2 ? (
+        (school && land.owner === v.school ? (
           <>
+            <small>
+              {land.name} · 公库 {v.world!.state.pills} 丹
+            </small>
             {["放养", "传功", "护田"].map((p) => (
               <button
                 key={p}
@@ -50,19 +63,52 @@ export function Orders({ v, command }: Props) {
             </button>
             <button onClick={() => command("招徒")}>招徒 · 2 丹</button>
           </>
+        ) : owner ? (
+          <button onClick={() => command("掌门")}>改任{owner.name}掌门</button>
         ) : (
-          <span>仅本宗和分峰可下令</span>
+          <span>此地不属本门</span>
         ))}
       {v.role === "天道" && (
         <>
-          <button onClick={() => command("降雨")}>降雨</button>
+          {desktop ? (
+            <button
+              title="轮换赐丹和点化对象"
+              onClick={() => {
+                const options = [0, ...ds.map((a) => a.life!.uid)];
+                setUid(options[(options.indexOf(uid) + 1) % options.length]);
+              }}
+            >
+              {uid ? (person?.name ?? "已离开") : "公库"} ·{" "}
+              {uid ? person?.life?.pouch : v.world!.state.pills} 丹 ⇄
+            </button>
+          ) : (
+            <select
+              aria-label="赐丹和点化对象"
+              value={uid}
+              onChange={(e) => setUid(Number(e.target.value))}
+            >
+              <option value={0}>公库 · {v.world!.state.pills} 丹</option>
+              {uid !== 0 && !person && <option value={uid}>此人已离开</option>}
+              {ds.map((d) => (
+                <option key={d.life?.uid} value={d.life?.uid}>
+                  {d.name} · {d.life?.pouch} 丹
+                </option>
+              ))}
+            </select>
+          )}
           <button
-            title="提升本地悟性最低的一名门人"
-            onClick={() => command("点化")}
+            disabled={uid !== 0 && !person}
+            onClick={() => command("造物", v.region, uid || undefined)}
           >
-            点化
+            赐丹 ×3
           </button>
-          <button onClick={() => command("造物")}>赐丹</button>
+          <button
+            disabled={uid !== 0 && !person}
+            onClick={() => command("点化", v.region, uid || undefined)}
+          >
+            {uid ? "点化此人" : "点化悟性最低者"}
+          </button>
+          <button onClick={() => command("降雨")}>降雨</button>
           <button
             title="根据地势和当前资源增添设施"
             onClick={() => command("造境")}
@@ -81,6 +127,10 @@ export function Atlas({ v, command }: Props) {
   );
   const land = v.world!.state.land!;
   const n = Number(seed);
+  const [mode, setMode] = useState(false);
+  const [years, setYears] = useState(0);
+  const owner = land.owner == null ? null : v.map?.[land.owner];
+  const log = mode ? v.history : v.notices;
   return (
     <div className="atlas">
       <div className="strip">
@@ -128,7 +178,9 @@ export function Atlas({ v, command }: Props) {
             aria-pressed={i === v.region}
             onClick={() => command("visit", i)}
           >
-            <small>{a.kind}</small>
+            <small>
+              {a.kind} · {a.population} 人
+            </small>
             <strong>{a.name}</strong>
             <small>
               声望 {a.renown} · 交情 {a.ties}
@@ -136,23 +188,55 @@ export function Atlas({ v, command }: Props) {
           </button>
         ))}
       </div>
-      <small>
-        {v.role === "观察"
-          ? "仅观察，不改变进程。角色选择在桌面和面板间同步。"
-          : v.role === "掌门"
-            ? "护田优先汲水，传功加快高阶研修，扩建缩短作业。"
-            : "降雨补足田水，点化提升悟性，赐丹增加三枚护脉丹，造境按当地需求增添设施。"}
-      </small>
-      <div className="buildings">
-        {land.sites.map((s) => (
-          <span
-            key={s.kind}
-            title={s.built ? "第 " + s.built + " 步建成或扩建" : "开山旧址"}
-          >
-            {s.name} · {s.tier}阶
-          </span>
-        ))}
+      <div className="strip timeskip">
+        <b>
+          {land.name} ·{" "}
+          {owner && land.owner !== v.region ? "属 " + owner.name : land.kind} ·{" "}
+          {land.population} 人
+        </b>
+        {years === 0 ? (
+          <div className="tools">
+            {[10, 100].map((y) => (
+              <button key={y} onClick={() => setYears(y)}>
+                推演 {y} 年
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="tools">
+            <small>全世界将推进并立即保存，人物可能离世。</small>
+            <button
+              onClick={() => {
+                command("years", years);
+                setYears(0);
+                setMode(true);
+              }}
+            >
+              确认 {years} 年
+            </button>
+            <button onClick={() => setYears(0)}>取消</button>
+          </div>
+        )}
       </div>
+      <small>
+        {land.former.length > 0 ? "旧称 " + land.former.join(" → ") + "　" : ""}
+        {land.lean > 0 ? "人口凋零，山门有离散之险。" : ""}
+        {dormant(land)
+          ? "地界尚在演化。"
+          : `关键人物 ${v.world!.state.disciples.length} 人，其他人口按年结算。方针 · ${land.policy}`}
+      </small>
+      {!dormant(land) && (
+        <div className="buildings">
+          {land.sites.map((s) => (
+            <span
+              key={s.kind}
+              title={s.built ? "第 " + s.built + " 步建成或扩建" : "开山旧址"}
+            >
+              {s.name} · {s.tier}阶
+            </span>
+          ))}
+        </div>
+      )}
       <div className="road">
         {v.trips?.map((j) => (
           <button
@@ -165,16 +249,28 @@ export function Atlas({ v, command }: Props) {
           </button>
         ))}
       </div>
+      <div className="tools">
+        <button onClick={() => setMode(false)} aria-pressed={!mode}>
+          往来近况
+        </button>
+        <button onClick={() => setMode(true)} aria-pressed={mode}>
+          山河志 · 兴衰沿革
+        </button>
+      </div>
       <div className="ledger">
-        {v.notices?.slice(0, 30).map((e, i) => (
+        {log?.slice(0, mode ? 100 : 30).map((e, i) => (
           <button key={i} onClick={() => command("visit", e.region)}>
             <small>
-              第 {e.tick} 步 · {v.map![e.region].name}
+              第 {1 + Math.floor(e.tick / 240)} 年 · {v.map![e.region].name}
             </small>
             {e.text}
           </button>
         ))}
-        {!v.notices?.length && <small>等候第一位远行的门人。</small>}
+        {!log?.length && (
+          <small>
+            {mode ? "静候新地显现与宗门兴衰。" : "等候第一位远行的门人。"}
+          </small>
+        )}
       </div>
     </div>
   );
@@ -208,6 +304,9 @@ export function Legacy({
               悟性 {d.life?.talent}　师承 {d.life?.master || "开山一代"}　
               {d.life?.method || "尚未成法"}　{d.life?.relic}
             </span>
+            {d.life?.path.length ? (
+              <small>{d.life.path.join("　")}</small>
+            ) : null}
           </button>
         ))}
       </div>
@@ -221,12 +320,29 @@ export function Legacy({
             <b>
               {a.name} · 享年 {a.age}
             </b>
-            　第 {a.tick} 步辞世。{a.master && "师从" + a.master + "。"}
+            　第 {a.tick} 步{a.cause || "寿尽"}。
+            {a.master && "师从" + a.master + "。"}
             {a.relic} {a.method} 传给 {a.heir}。
           </div>
         ))}
         {!state.retired?.length && <small>山中尚无故人。</small>}
       </div>
+      <details className="manual">
+        <summary>修行境界 · 寿元与突破条件</summary>
+        <p>
+          炼气共十三层。年满 28
+          岁且修至圆满，消耗一泉一丹筑基。每年按悟性、修行与传功等积累修为。达到年限与修为要求后尝试渡劫。丹药先用行囊，再用公库。
+        </p>
+        {v.ranks?.names.map((name, i) => (
+          <p key={name}>
+            {name} · {v.ranks!.span[i] ? v.ranks!.span[i] + " 岁" : "无寿限"}　
+            {i === 7
+              ? "与天地同寿"
+              : `至少 ${v.ranks!.years[i]} 年、${v.ranks!.need[i]} 修为、${v.ranks!.cost[i]} 丹 → ${v.ranks!.names[i + 1]}`}
+          </p>
+        ))}
+        <p>炼虚至大乘每五百年遇大天劫，耗三丹护体可降低陨落风险。</p>
+      </details>
       <div className="strip">
         {v.map?.map((l, i) => (
           <button
@@ -256,7 +372,7 @@ export function Floating({
     setCamera(locate(v.prefs.anchor, 1));
     setHover(null);
     setPage(0);
-  }, [v.seed, v.region, v.prefs.anchor]);
+  }, [v.seed, v.region, v.prefs.anchor, v.world?.state.land?.era]);
   useEffect(() => {
     if (!v.interactive) {
       setHover(null);
@@ -266,6 +382,21 @@ export function Floating({
   const world = v.world;
   const ds = world?.state.disciples ?? [];
   const target = camera.track === null ? undefined : ds[camera.track];
+  const previous = React.useRef<{ index: number | null; uid?: number }>({
+    index: null,
+  });
+  useEffect(() => {
+    if (
+      camera.track !== null &&
+      previous.current.index === camera.track &&
+      previous.current.uid !== target?.life?.uid
+    ) {
+      setCamera(home);
+      setHover(null);
+      setPage(0);
+    }
+    previous.current = { index: camera.track, uid: target?.life?.uid };
+  }, [camera.track, target?.life?.uid]);
   const current = target ? { ...camera, center: target.x } : camera;
   const chosen = hover ?? camera.track;
   const d = chosen === null ? undefined : ds[chosen];
@@ -311,7 +442,7 @@ export function Floating({
               ›
             </button>
             <button onClick={() => jump(home)}>全景</button>
-            {land?.sites.map((s) => (
+            {landmarks(land)?.map((s) => (
               <button key={s.kind} onClick={() => jump(locate(s.x))}>
                 {s.name}
               </button>
@@ -338,7 +469,12 @@ export function Floating({
             ) : tools ? (
               <>
                 <Roles v={v} command={command} />
-                <Orders v={v} command={command} />
+                <Orders
+                  desktop
+                  key={[v.seed, v.region, land?.era].join("-")}
+                  v={v}
+                  command={command}
+                />
                 <small>{v.notices?.[0]?.text || "切换身份后可在此操作"}</small>
               </>
             ) : (

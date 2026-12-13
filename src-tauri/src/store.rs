@@ -39,7 +39,14 @@ pub fn load_seed(db: &Connection, seed: u32) -> Result<Save, String> {
     let data: String = db
         .query_row("SELECT json FROM soil WHERE seed=?1", [seed], |r| r.get(0))
         .map_err(|e| e.to_string())?;
-    let w: Save = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    let mut w: Save = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    if w.ruleset_id == "fangcun" && w.ruleset_version == 1 && w.state.regions.len() == 6 {
+        for (i, r) in w.state.regions.iter_mut().enumerate() {
+            r.land.initialize(i);
+            r.migrate_ranks();
+        }
+        w.ruleset_version = 2;
+    }
     if w.state.seed != seed || !w.compatible() || !w.state.valid() {
         return Err("存档不兼容，未覆盖原数据".into());
     }

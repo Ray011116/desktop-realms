@@ -2,7 +2,11 @@ use crate::atlas::{person, roll, style, Land};
 use crate::world::Rules;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+#[cfg(test)]
+mod balance;
+pub mod cultivation;
 mod evolution;
+mod settlement;
 
 #[derive(Debug, PartialEq, Clone, Copy, Serialize, Deserialize)]
 enum Task {
@@ -171,7 +175,7 @@ fn retreat(
     if *spring == 0 {
         return "泉水已被取走，暂缓筑基，护脉丹留在药庐。";
     }
-    if *pills == 0 {
+    if *pills == 0 && d.life.pouch == 0 {
         return "护脉丹已被同门取用，暂缓筑基。";
     }
     if protects_field && !d.yielded && *water <= 3 && *spring == 1 {
@@ -181,8 +185,9 @@ fn retreat(
         return "见灵田缺水，让出最后一份泉水灌田，推迟筑基。";
     }
     *spring -= 1;
-    *pills -= 1;
+    cultivation::pay(&mut d.life.pouch, pills, 1);
     d.founded = true;
+    d.life.path.push(format!("{}岁筑基。", d.life.age));
     if d.yielded {
         "上次让泉救田，今日以一份泉水、一枚丹药筑基。"
     } else if *spring == 0 && *water <= 2 {
@@ -195,11 +200,57 @@ impl Qinglan {
     pub fn gift(&self) -> u8 {
         self.herbs.min(2)
     }
-    pub fn omit_journal(&mut self) {
-        self.retired.clear();
-        self.events.clear();
-        self.milestones.clear();
+    pub fn quiet(&self) -> Scenery<'_> {
+        Scenery {
+            land: &self.land,
+            disciples: self
+                .disciples
+                .iter()
+                .map(|d| Figure {
+                    x: d.x,
+                    target: d.target,
+                    origin: d.origin,
+                    task: d.task,
+                    founded: d.founded,
+                    life: SpriteState {
+                        appearance: d.life.appearance,
+                        stage: d.life.stage,
+                        away: d.life.away,
+                        uid: d.life.uid,
+                        omen_until: d.life.omen_until,
+                    },
+                })
+                .collect(),
+            spring: self.spring,
+            events: [],
+            milestones: [],
+        }
     }
+}
+#[derive(Serialize, Clone)]
+pub struct Scenery<'a> {
+    land: &'a Land,
+    disciples: Vec<Figure>,
+    spring: u8,
+    events: [(); 0],
+    milestones: [(); 0],
+}
+#[derive(Serialize, Clone)]
+struct Figure {
+    x: i32,
+    target: i32,
+    origin: Option<i32>,
+    task: Task,
+    founded: bool,
+    life: SpriteState,
+}
+#[derive(Serialize, Clone)]
+struct SpriteState {
+    uid: u32,
+    appearance: u32,
+    stage: u8,
+    away: bool,
+    omen_until: u64,
 }
 impl Default for Qinglan {
     fn default() -> Self {
@@ -230,6 +281,9 @@ impl Rules for Qinglan {
     const VERSION: u32 = 3;
     fn advance(&mut self, tick: u64) {
         use Task::*;
+        if self.disciples.is_empty() {
+            return;
+        }
         self.evolve(tick);
         self.dry = (tick / 180) % 2 == 1;
         if self.dry && tick.is_multiple_of(30) {
@@ -333,52 +387,20 @@ impl Rules for Qinglan {
                     true,
                 )
             }
-            if d.founded && matches!(d.task, 研读 | 打坐) && d.life.stage < 2 {
-                d.life.merit += d.life.talent.max(1) as u32
-                    + if self.land.policy == "传功" { 4 } else { 0 }
-                    + u32::from(self.land.sites.iter().any(|s| s.kind == "stele"))
-                    + u32::from(d.life.nature == "勤修");
-                if d.life.merit >= 100 && self.pills > 0 {
-                    self.pills -= 1;
-                    d.life.merit = 0;
-                    d.life.attempts += 1;
-                    d.life.omen_until = tick + 15;
-                    let chance = roll(self.land.seed, tick + d.life.uid as u64) % 5;
-                    if chance == 0 && d.life.attempts % 3 != 0 {
-                        d.energy = 0;
-                        log("雷劫未过，耗去一丹，回居舍静养。".into(), true)
-                    } else {
-                        d.life.stage += 1;
-                        let created = d.life.method.is_empty();
-                        if created {
-                            d.life.method = style(self.land.seed, d.life.uid)
-                        }
-                        log(
-                            format!(
-                                "雷云散去，晋入{}，{}《{}》。",
-                                if d.life.stage == 1 {
-                                    "金丹"
-                                } else {
-                                    "元婴"
-                                },
-                                if created { "创下" } else { "精研" },
-                                d.life.method
-                            ),
-                            true,
-                        );
-                    }
+            if d.founded && d.life.stage < 7 {
+                if matches!(d.task, 研读 | 打坐) {
+                    d.life.effort = (d.life.effort + 1).min(3)
                 }
-            }
-            if d.level < 9 {
+            } else if !d.founded && d.level < 13 {
                 d.progress += match d.task {
-                    研读 => 10,
-                    打坐 => 16,
+                    研读 => 5,
+                    打坐 => 7,
                     小憩 => 0,
-                    _ => 6,
+                    _ => 4,
                 };
                 if d.progress >= 100 {
                     d.level += 1;
-                    d.progress = if d.level == 9 { 0 } else { d.progress - 100 };
+                    d.progress = if d.level == 13 { 0 } else { d.progress - 100 };
                     log(format!("气息渐稳，修至炼气{}层。", d.level), true);
                 }
             }
@@ -390,7 +412,7 @@ impl Rules for Qinglan {
                 1 if d.carrying => (浇田, "水已经挑好，先送到灵田。"),
                 _ if d.energy == 0 => (小憩, "精力耗尽，先回居舍歇息。"),
                 _ if d.founded
-                    && d.life.stage < 2
+                    && d.life.stage < 7
                     && d.task != 打坐
                     && d.task != 研读
                     && (self.land.policy == "传功"
@@ -401,7 +423,12 @@ impl Rules for Qinglan {
                 1 if self.land.policy == "护田" && self.water < 5 && self.spring > 0 => {
                     (取水, "奉掌门护田之命，先给灵田挑水。")
                 }
-                _ if d.level == 9 && !d.founded && self.spring > 0 && self.pills > 0 => {
+                _ if d.level == 13
+                    && !d.founded
+                    && self.spring > 0
+                    && (self.pills > 0 || d.life.pouch > 0)
+                    && (d.life.uid == 0 || d.life.age >= 28) =>
+                {
                     (闭关, "炼气圆满，泉水和丹药都有余，去云台闭关。")
                 }
                 0 if self.water > 0 && self.herbs < 5 => (采药, "田里有水，药庐也还放得下新药。"),
@@ -454,7 +481,7 @@ mod tests {
             .state
             .disciples
             .iter()
-            .all(|d| d.level == 9 && !d.reason.is_empty()));
+            .all(|d| d.level == 13 && !d.reason.is_empty()));
     }
     #[test]
     fn last_charge_has_two_possible_uses() {
@@ -492,7 +519,7 @@ mod tests {
         assert_eq!(w.state.pills, 0);
         assert!(w.state.disciples[3].reason.contains("缺青芝"));
         assert!(!w.state.events.iter().any(|e| e.text.contains("炼成")));
-        for _ in 0..500 {
+        for _ in 0..1500 {
             w.advance()
         }
         assert!(w.state.milestones.iter().any(|e| e.milestone));

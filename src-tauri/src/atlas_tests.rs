@@ -116,17 +116,21 @@ fn town_names_history_and_terrain_survive_upgrade() {
 #[test]
 fn generations_relics_skills_and_snapshots() {
     let mut w = Save::default();
-    for _ in 0..62000 {
+    // At 0.7 lifespans an entire cohort may still be alive after 258 years.
+    for _ in 0..240 * 1400 {
         w.advance()
     }
     let data = serde_json::to_value(&w).unwrap();
     for area in data["state"]["regions"].as_array().unwrap() {
-        assert!(!area["retired"].as_array().unwrap().is_empty());
-        assert!(area["disciples"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|d| !d["life"]["master"].as_str().unwrap().is_empty()));
+        let established = w.tick - area["land"]["since"].as_u64().unwrap() > 240 * 1100;
+        if established {
+            assert!(!area["retired"].as_array().unwrap().is_empty());
+            assert!(area["disciples"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| !d["life"]["master"].as_str().unwrap().is_empty()));
+        }
         assert!(area["retired"]
             .as_array()
             .unwrap()
@@ -142,6 +146,56 @@ fn generations_relics_skills_and_snapshots() {
             .unwrap()
             .iter()
             .any(|d| !d["method"].as_str().unwrap().is_empty())));
+}
+#[test]
+fn upgrade_061_and_branch_authority() {
+    let (db, _) = store::open(std::path::Path::new(":memory:")).unwrap();
+    let mut w = store::read_world(&db).unwrap();
+    for _ in 0..500 {
+        w.advance();
+    }
+    let mut v = serde_json::to_value(&w).unwrap();
+    v["ruleset_version"] = 1.into();
+    let d = &mut v["state"]["regions"][0]["disciples"][0];
+    d["level"] = 9.into();
+    d["founded"] = true.into();
+    d["life"]["stage"] = 2.into();
+    d["life"]["merit"] = 0.into();
+    for r in v["state"]["regions"].as_array_mut().unwrap() {
+        for k in [
+            "owner",
+            "population",
+            "era",
+            "heritage",
+            "since",
+            "former",
+            "lean",
+        ] {
+            r["land"].as_object_mut().unwrap().remove(k);
+        }
+        for d in r["disciples"].as_array_mut().unwrap() {
+            for k in ["years", "path", "pouch", "effort"] {
+                d["life"].as_object_mut().unwrap().remove(k);
+            }
+        }
+    }
+    db.execute("INSERT INTO soil VALUES(7102,?1)", [v.to_string()])
+        .unwrap();
+    let upgraded = store::load_seed(&db, 7102).unwrap();
+    assert_eq!(upgraded.ruleset_version, 2);
+    assert_eq!(upgraded.tick, w.tick);
+    for (i, owner) in [Some(0), Some(0), None, None, None, Some(5)]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(upgraded.state.regions[i].land.owner, owner);
+    }
+    let state = serde_json::to_value(&upgraded.state.regions[0]).unwrap();
+    assert_eq!(state["disciples"][0]["level"], 13);
+    assert_eq!(state["disciples"][0]["life"]["stage"], 2);
+    assert_eq!(state["events"], v["state"]["regions"][0]["events"]);
+    store::save_world(&db, &upgraded).unwrap();
+    assert_eq!(store::read_world(&db).unwrap(), upgraded);
 }
 #[test]
 fn smoke_fixture() {
@@ -167,6 +221,7 @@ fn smoke_fixture() {
         area: 0,
         desktop_area: 0,
         role: "观察".into(),
+        school: None,
         slots: vec![7102],
     };
     std::fs::write(&path, serde_json::to_vec(&project(&v, false)).unwrap()).unwrap();

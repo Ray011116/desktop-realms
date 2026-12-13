@@ -6,7 +6,7 @@ import "./style.css";
 import { Landscape, Navigation } from "./Landscape";
 import { Journal } from "./Journal";
 import { Atlas, Floating, Legacy, Roles, Orders } from "./Territory";
-import { robes, type Command } from "./model";
+import { robes, landmarks, type Command } from "./model";
 import { home, locate, type Camera } from "./camera";
 import { type View, type Preferences } from "./model";
 
@@ -60,7 +60,23 @@ function App() {
   }, []);
   useEffect(() => {
     setCamera(home);
-  }, [view?.seed, view?.region]);
+  }, [view?.seed, view?.region, view?.world?.state.land?.era]);
+  const focusedUid =
+    camera.track === null
+      ? null
+      : view?.world?.state.disciples[camera.track]?.life?.uid;
+  const tracked = React.useRef<number | null | undefined>(null);
+  useEffect(() => {
+    if (
+      tracked.current != null &&
+      focusedUid !== tracked.current &&
+      camera.track === trackedIndex.current
+    )
+      setCamera(home);
+    tracked.current = focusedUid;
+    trackedIndex.current = camera.track;
+  }, [focusedUid, camera.track]);
+  const trackedIndex = React.useRef<number | null>(null);
   useEffect(() => {
     if (error) {
       const h = setTimeout(() => setError(""), 5000);
@@ -90,9 +106,15 @@ function App() {
         hidden: id === "toggle" ? !view.hidden : view.hidden,
       });
   };
-  const command: Command = (command, value = view.region ?? 0) => {
+  const command: Command = (command, value = view.region ?? 0, target) => {
     setError("");
-    invoke("realm", { command, value }).catch((e) => setError(String(e)));
+    invoke("realm", {
+      command,
+      value,
+      target,
+      seed: view.seed,
+      era: view.world?.state.land?.era,
+    }).catch((e) => setError(String(e)));
   };
   if (overlay)
     return <Floating v={view} act={act} command={command} error={error} />;
@@ -108,7 +130,7 @@ function App() {
   const toggles = [
     ["onTop", "始终置顶", "在其他窗口上方显示仙山"],
     ["hideFullscreen", "全屏时避让", "当前屏幕进入全屏时自动隐藏"],
-    ["lowPower", "省电模式", "动画从 24 帧降至 8 帧"],
+    ["lowPower", "省电模式", "穿透时 12 帧降至 4 帧，交互时 24 帧降至 8 帧"],
   ] as const;
   return (
     <main>
@@ -200,9 +222,13 @@ function App() {
         <div className="identity">
           <Roles v={view} command={command} />
           {view.role === "观察" ? (
-            <small>静观演化 · 掌门可管理本宗与分峰，天道可干预各地</small>
+            <small>在宗门或分峰点掌门任职 · 天道可指定赐丹对象</small>
           ) : (
-            <Orders v={view} command={command} />
+            <Orders
+              key={[view.seed, view.region, land.era].join("-")}
+              v={view}
+              command={command}
+            />
           )}
         </div>
       )}
@@ -283,7 +309,7 @@ function App() {
           </div>
         </>
       ) : tab === "山河" ? (
-        <Atlas v={view} command={command} />
+        <Atlas key={view.seed} v={view} command={command} />
       ) : tab === "门谱" ? (
         <Legacy
           v={view}
@@ -296,7 +322,7 @@ function App() {
       ) : (
         <>
           <Navigation
-            sites={land?.sites}
+            sites={landmarks(land)}
             camera={current}
             setCamera={setCamera}
             anchor={view.region === view.desktopArea ? p.anchor : -1}
@@ -375,6 +401,7 @@ function App() {
               <Journal
                 key={[view.seed, view.region, camera.track ?? "all"].join("-")}
                 world={view.world}
+                ranks={view.ranks}
                 away={view.away}
                 person={camera.track}
                 visit={(x) => setCamera(locate(x))}

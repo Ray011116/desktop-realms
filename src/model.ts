@@ -25,6 +25,12 @@ export type Site = {
   built: number;
 };
 export type Land = {
+  owner: number | null;
+  population: number;
+  since: number;
+  former: string[];
+  era: number;
+  lean: number;
   seed: number;
   kind: string;
   name: string;
@@ -35,6 +41,9 @@ export type Land = {
   boon_until: number;
 };
 export type Life = {
+  years: number;
+  path: string[];
+  pouch: number;
   duty: number;
   omen_until: number;
   uid: number;
@@ -59,7 +68,7 @@ export type Journey = {
   back: number;
   arrived: boolean;
 };
-export type Command = (cmd: string, value?: number) => void;
+export type Command = (cmd: string, value?: number, target?: number) => void;
 export const robes = [
   "#d95133",
   "#378d95",
@@ -72,15 +81,39 @@ export const robes = [
   "#40705b",
 ];
 export function rank(d: { founded: boolean; level: number; life?: Life }) {
-  return d.life?.stage === 2
-    ? "元婴"
-    : d.life?.stage === 1
-      ? "金丹"
-      : d.founded
-        ? "筑基"
-        : "炼气" + d.level + "层";
+  return d.founded ? rankNames[d.life?.stage ?? 0] : "炼气" + d.level + "层";
+}
+export const rankNames = [
+  "筑基",
+  "结丹",
+  "元婴",
+  "化神",
+  "炼虚",
+  "合体",
+  "大乘",
+  "真仙",
+];
+export const dormant = (l?: Land) => l?.kind === "荒野" || l?.kind === "遗址";
+export function landmarks(l?: Land) {
+  if (!l || !dormant(l)) return l?.sites;
+  return l.sites.map((s, i) => ({
+    ...s,
+    name:
+      l.kind === "遗址"
+        ? s.name + "遗迹"
+        : ["松林", "草坡", "涧水", "断崖", "洞口", "灵脉"][i],
+  }));
 }
 export interface View {
+  school?: number | null;
+  ranks?: {
+    names: string[];
+    need: number[];
+    span: number[];
+    years: number[];
+    cost: number[];
+  };
+  history?: { tick: number; region: number; text: string }[];
   interactive?: boolean;
   shortcut?: string;
   region?: number;
@@ -100,6 +133,7 @@ export interface View {
         name: string;
         age: number;
         master: string;
+        cause?: string;
         heir: string;
         method: string;
         relic: string;
@@ -151,6 +185,7 @@ export function frameRate(state: View, overlay: boolean) {
     (overlay ? state.hidden || state.layout.fullscreen : !state.panelOpen)
   )
     return 0;
+  if (overlay && !state.interactive) return state.prefs.lowPower ? 4 : 12;
   return state.prefs.lowPower ? 8 : 24;
 }
 export function sceneWidth(width: number, height: number) {

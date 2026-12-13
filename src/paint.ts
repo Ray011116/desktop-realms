@@ -431,6 +431,31 @@ export function landscape(
   ])
     if (!lots?.some((s) => Math.abs(x - s.x) < 24))
       pine(x, path(x) - 3, h, (x + seed) % 5 < 2);
+  if (kind === "荒野" || kind === "遗址") {
+    for (const x of [house, books, lab, altar, field]) {
+      const y = path(x) - 3;
+      pine(x - 24, y, 26 + N(26));
+      if (kind === "遗址") {
+        for (let i = 0; i < 4; i++) {
+          const h = 5 + N(18);
+          box(x - 15 + i * 10, y - h, 4, h, "#635954");
+          box(x - 15 + i * 10, y - h, 5, 3, "#90a16c");
+        }
+        box(x - 20, y - 3, 42, 4, ink);
+        line(x - 16, y - 15, x + 6, y - 5, "#794637", 3);
+      } else {
+        for (let j = 0; j < 6; j++)
+          oval(x + N(20) - 10, y - N(9), 5, 3, "#557952");
+        if (x === altar)
+          for (let j = -2; j <= 2; j++) {
+            const h = 18 - Math.abs(j) * 5;
+            box(x + j * 4, y - h, 4, h, "#338f86");
+            box(x + j * 4, y - h, 2, h - 2, "#91fae4");
+          }
+      }
+    }
+    return canvas;
+  }
   for (const [x, i] of [
     [house, 0],
     [books, 3],
