@@ -71,7 +71,9 @@ impl Realm {
             }
             if tick.is_multiple_of(240) && !r.disciples.iter().any(|d| d.life.uid == w.uid) {
                 w.end = Some(
-                    if r.land.dormant() {
+                    if r.guild.is_some() {
+                        "已退役"
+                    } else if r.land.dormant() {
                         "山门离散"
                     } else {
                         "已故"

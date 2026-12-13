@@ -35,8 +35,36 @@ pub const QUESTS: [(&str, usize, usize); 9] = [
     ("金枝岛 · 破译林中歌谣", 3, 4),
     ("星门 · 接引返乡龙群", 1, 0),
 ];
+pub const SECOND_PATH: [&str; 6] = [
+    "风行卫士",
+    "圣泉医师",
+    "契灵师",
+    "遗迹学者",
+    "唤潮诗人",
+    "幻灯舞者",
+];
+pub const RETIRE: [u32; 9] = [72, 216, 121, 142, 86, 280, 68, 164, 72];
+pub const GIFTS: [&str; 9] = [
+    "应变", "森语", "共鸣", "巧匠", "寻路", "夜视", "坚韧", "龙语", "应变",
+];
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Veteran {
+    pub uid: u32,
+    pub name: String,
+    pub years: u32,
+    pub job: String,
+    pub runs: u32,
+    pub heir: String,
+    pub tick: u64,
+}
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Member {
+    #[serde(default)]
+    pub branch: bool,
+    #[serde(default)]
+    pub retires: u32,
+    #[serde(default)]
+    pub gift: String,
     pub primary: usize,
     pub second: Option<usize>,
     pub experience: u32,
@@ -45,12 +73,38 @@ pub struct Member {
     pub mentor: Option<usize>,
 }
 impl Member {
+    pub fn rookie(i: usize, primary: usize) -> Self {
+        Self {
+            primary,
+            branch: false,
+            retires: RETIRE[i],
+            gift: GIFTS[i].into(),
+            second: None,
+            experience: 0,
+            fatigue: 0,
+            runs: 0,
+            mentor: None,
+        }
+    }
+    pub fn job(&self) -> &'static str {
+        if self.experience < 18 {
+            JOBS[self.primary]
+        } else if self.branch {
+            SECOND_PATH[self.primary]
+        } else {
+            ADVANCED[self.primary]
+        }
+    }
     fn covers(&self, class: usize) -> bool {
         self.primary == class || self.second == Some(class)
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Guild {
+    #[serde(default)]
+    pub pairs: [[u8; 9]; 9],
+    #[serde(default)]
+    pub alumni: std::collections::VecDeque<Veteran>,
     pub names: Vec<String>,
     pub odds: u32,
     pub rng: u32,
@@ -72,18 +126,13 @@ impl Default for Guild {
 impl Guild {
     pub fn new(seed: u32) -> Self {
         Self {
+            pairs: [[0; 9]; 9],
+            alumni: Default::default(),
             names: NAMES.iter().map(|s| s.to_string()).collect(),
             odds: 0,
             rng: seed,
             members: (0..9)
-                .map(|i| Member {
-                    primary: (i + seed as usize) % 6,
-                    second: None,
-                    experience: 0,
-                    fatigue: 0,
-                    runs: 0,
-                    mentor: None,
-                })
+                .map(|i| Member::rookie(i, (i + seed as usize) % 6))
                 .collect(),
             gold: 14,
             renown: 0,
@@ -116,8 +165,8 @@ impl Guild {
     pub fn prepare(&mut self, week: u64) {
         self.party.clear();
         self.changes.clear();
-        for m in &mut self.members {
-            m.fatigue = m.fatigue.saturating_sub(1)
+        for (i, m) in self.members.iter_mut().enumerate() {
+            m.fatigue = m.fatigue.saturating_sub(if i == 6 { 2 } else { 1 })
         }
         self.quest = if self.pacts == 5 && week.is_multiple_of(3) {
             6 + self.draw(3) as usize
@@ -138,6 +187,11 @@ impl Guild {
                 let score = roll
                     + 15 * u32::from(slot.is_some_and(|c| m.covers(c)))
                     + self.preference(i) * 5
+                    + self
+                        .party
+                        .iter()
+                        .map(|&j| u32::from(self.pairs[i][j] >= 3))
+                        .sum::<u32>()
                     + 12
                     - m.fatigue.min(4) * 3;
                 candidates.push((score, i));
@@ -166,7 +220,38 @@ impl Guild {
             6.. => 88,
             _ => 52,
         };
-        let odds = (60 + skills * 25 + local * 9 + veteran * 5 + supply * 4 + self.pacts.min(5))
+        let mut teamwork = 0;
+        for (pos, &i) in self.party.iter().enumerate() {
+            for &j in &self.party[..pos] {
+                if self.pairs[i][j] >= 3 {
+                    teamwork += 2
+                }
+                self.pairs[i][j] = self.pairs[i][j].saturating_add(1);
+                self.pairs[j][i] = self.pairs[i][j];
+            }
+        }
+        let aptitude = self
+            .party
+            .iter()
+            .map(|&i| match i {
+                0 | 8 if skills < 2 => 4,
+                1 if self.quest == 1 || self.quest == 7 => 6,
+                2 if self.members[i].second.is_some() => 4,
+                3 if supply > 0 => 3,
+                4 if self.quest == 2 || self.quest >= 6 => 5,
+                5 if self.quest == 2 || self.quest == 4 => 6,
+                7 if self.quest >= 5 => 6,
+                _ => 0,
+            })
+            .sum::<u32>();
+        let odds = (52
+            + skills * 25
+            + local * 9
+            + veteran * 5
+            + supply * 4
+            + self.pacts.min(5)
+            + teamwork
+            + aptitude)
             .saturating_sub(difficulty + tired * 7)
             .clamp(12, 95);
         self.odds = odds;
@@ -182,6 +267,8 @@ impl Guild {
         };
         self.gold = self.gold - supply + reward;
         self.reason=format!("{}、{} · 胜任 {skills}/2 · 熟悉当地 {local} 人 · 疲惫 {tired} 人 · 成功率 {odds}% · 补给 −{supply} / 收入 +{reward}",JOBS[first],JOBS[second]);
+        self.reason
+            .push_str(&format!(" · 羁绊 +{teamwork} / 天赋 +{aptitude}"));
         if self.success {
             self.renown += 1;
             if self.quest == 5 {
@@ -212,9 +299,12 @@ impl Guild {
             m.runs += 1;
             m.fatigue = (m.fatigue + if self.success { 2 } else { 3 }).min(5);
             if was < 18 && m.experience >= 18 {
+                m.branch = (self.quest + i + m.primary) % 2 == 1;
                 self.changes.push(format!(
                     "{}由{}转职为{}。",
-                    self.names[i], JOBS[m.primary], ADVANCED[m.primary]
+                    self.names[i],
+                    JOBS[m.primary],
+                    m.job()
                 ));
             }
             if was >= 18 && m.second.is_none() && self.gold >= 5 {

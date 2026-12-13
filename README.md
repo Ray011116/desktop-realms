@@ -1,6 +1,6 @@
 # 桌上仙山 · Immortal Peaks
 
-**双世界 · v0.1.3 Windows 本地版**　Windows x64，Tauri 2 + Rust + React + PixiJS。应用名和现有仓库沿用，首个修仙世界观名为《方寸仙土》。[路线图和测试范围](ROADMAP.md)
+**双世界 · v0.1.4 Windows 本地版**　Windows x64，Tauri 2 + Rust + React + PixiJS。应用名和现有仓库沿用，首个修仙世界观名为《方寸仙土》。[路线图和测试范围](ROADMAP.md)
 
 [统一版本记录](VERSIONS.md) · [星桥纪行路线图](FANTASY.md)
 

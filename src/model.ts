@@ -107,6 +107,16 @@ export function landmarks(l?: Land) {
   }));
 }
 export type Guild = {
+  alumni: {
+    uid: number;
+    name: string;
+    years: number;
+    job: string;
+    runs: number;
+    heir: string;
+    tick: number;
+  }[];
+  pairs: number[][];
   gold: number;
   renown: number;
   pacts: number;
@@ -117,6 +127,8 @@ export type Guild = {
   quest: number;
   names: string[];
   members: {
+    retires: number;
+    gift: string;
     primary: number;
     second: number | null;
     experience: number;

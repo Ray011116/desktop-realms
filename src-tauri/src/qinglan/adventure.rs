@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     atlas::Realm,
-    guild::{Guild, ADVANCED, JOBS, QUESTS, RACES},
+    guild::{Guild, JOBS, QUESTS, RACES},
     Save,
 };
 const TOWNS: [(&str, &str, &str); 6] = [
@@ -86,11 +86,7 @@ impl Qinglan {
         let q = QUESTS[g.quest];
         for (i, d) in self.disciples.iter_mut().enumerate() {
             let m = &g.members[i];
-            let job = if m.experience >= 18 {
-                ADVANCED[m.primary]
-            } else {
-                JOBS[m.primary]
-            };
+            let job = m.job();
             d.life.office = match m.second {
                 Some(c) => format!("{job} · {}", JOBS[c]),
                 None => job.into(),
@@ -172,10 +168,7 @@ impl Qinglan {
                 milestone: false,
             });
             if before[i].experience < 18 && m.experience >= 18 {
-                moments.push((
-                    i,
-                    format!("由{}进阶为{}。", JOBS[m.primary], ADVANCED[m.primary]),
-                ));
+                moments.push((i, format!("由{}进阶为{}。", JOBS[m.primary], m.job())));
             }
             if before[i].second != m.second {
                 let teacher = g.names[m.mentor.unwrap()].clone();
@@ -194,13 +187,77 @@ impl Qinglan {
         if historic {
             report.push_str(&g.changes.join(" "))
         }
-        g.prepare(tick / 20 + 1);
+        for (pos, &i) in g.party.iter().enumerate() {
+            for &j in &g.party[..pos] {
+                if g.pairs[i][j] == 3 {
+                    moments.push((i, format!("与{}三度同行，结为默契搭档。", g.names[j])));
+                    moments.push((j, format!("与{}三度同行，结为默契搭档。", g.names[i])));
+                }
+            }
+        }
         for (i, text) in moments {
-            self.disciples[i].life.path.push(text.clone());
+            let path = &mut self.disciples[i].life.path;
+            if path.len() >= 20 {
+                path.remove(0);
+            }
+            path.push(text.clone());
             self.mark(tick, i, self.land.coord(1), text);
         }
+        if tick.is_multiple_of(240) {
+            self.turn_year(tick)
+        }
+        self.guild.as_mut().unwrap().prepare(tick / 20 + 1);
         self.dispatch(tick);
         Some((report, historic))
+    }
+    fn turn_year(&mut self, tick: u64) {
+        for i in 0..9 {
+            self.disciples[i].life.age += 1;
+            let d = &self.disciples[i];
+            let g = self.guild.as_mut().unwrap();
+            if d.life.age < g.members[i].retires {
+                continue;
+            }
+            let id = self.next_id;
+            self.next_id += 1;
+            let mut name = alias(self.land.seed, id);
+            if g.names.contains(&name) {
+                name.push_str(&format!("·{id}"))
+            }
+            let last = d.name.clone();
+            let old = &g.members[i];
+            let mut rookie = crate::guild::Member::rookie(i, old.primary);
+            rookie.experience = (old.experience / 12).min(8);
+            g.alumni.push_front(crate::guild::Veteran {
+                uid: d.life.uid,
+                name: last.clone(),
+                years: d.life.age,
+                job: d.life.office.clone(),
+                runs: old.runs,
+                heir: name.clone(),
+                tick,
+            });
+            g.alumni.truncate(64);
+            g.names[i].clone_from(&name);
+            g.members[i] = rookie;
+            g.pairs[i] = [0; 9];
+            for (j, peer) in g.members.iter_mut().enumerate() {
+                g.pairs[j][i] = 0;
+                if peer.mentor == Some(i) {
+                    peer.mentor = None
+                }
+            }
+            let site = self.land.coord(1);
+            let msg = format!("{} 岁退役，将冒险手札交给{name}。", d.life.age);
+            self.mark(tick, i, site, msg);
+            let mut next = Disciple::new(&name, site, Task::练习);
+            next.life = evolution::Life::new(self.land.seed, id, false);
+            next.life.nature = RACES[i].into();
+            next.life.age = 18;
+            next.life.relic = format!("{}的冒险手札", last);
+            self.disciples[i] = next;
+            self.mark(tick, i, site, format!("接过{last}的手札，加入公会。"));
+        }
     }
 }
 fn alias(seed: u32, id: u32) -> String {
@@ -262,4 +319,22 @@ fn campaigns_replay_identically() {
         309
     );
     assert!(!a.state.history.is_empty());
+}
+#[test]
+fn retirement_keeps_old_history_and_resets_social_ties() {
+    let mut w = Save::new_campaign(411, true);
+    w.state.watch(0, 1, 0).unwrap();
+    w.state.regions[0].disciples[0].life.age = 71;
+    for _ in 0..240 {
+        w.advance()
+    }
+    let r = &w.state.regions[0];
+    assert_eq!(w.state.watches[0].end.as_deref(), Some("已退役"));
+    assert_eq!(r.disciples[0].life.uid, 10);
+    assert_eq!(r.guild.as_ref().unwrap().pairs[0], [0; 9]);
+    assert_eq!(
+        r.guild.as_ref().unwrap().alumni[0].heir,
+        r.disciples[0].name
+    );
+    assert!(w.state.watches[0].entries[0].text.contains("退役"));
 }

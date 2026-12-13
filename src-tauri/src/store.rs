@@ -44,6 +44,16 @@ pub fn load_seed(db: &Connection, seed: u32) -> Result<Save, String> {
 }
 pub fn decode(data: &str, seed: u32) -> Result<Save, String> {
     let mut w: Save = serde_json::from_str(data).map_err(|e| e.to_string())?;
+    for region in &mut w.state.regions {
+        if let Some(g) = &mut region.guild {
+            for (i, m) in g.members.iter_mut().take(9).enumerate() {
+                if m.retires == 0 {
+                    m.retires = crate::guild::RETIRE[i];
+                    m.gift = crate::guild::GIFTS[i].into()
+                }
+            }
+        }
+    }
     if w.ruleset_id == "fangcun" && w.ruleset_version == 1 && w.state.regions.len() == 6 {
         for (i, r) in w.state.regions.iter_mut().enumerate() {
             r.land.initialize(i);

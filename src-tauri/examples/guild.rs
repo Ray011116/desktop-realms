@@ -20,7 +20,7 @@ fn main() {
             .collect();
         serde_json::json!({"seed":seed,"weeks":frames})
     });
-    let data = serde_json::json!({"campaigns":campaigns,"races":RACES,"names":NAMES,"jobs":JOBS,"advanced":ADVANCED,"quests":QUESTS});
+    let data = serde_json::json!({"campaigns":campaigns,"races":RACES,"names":NAMES,"jobs":JOBS,"advanced":ADVANCED,"alternate":SECOND_PATH,"quests":QUESTS});
     let page = include_str!("guild/page.html")
         .replace("__GUILD_DATA__", &data.to_string().replace('<', "\\u003c"));
     let path = std::env::args_os()

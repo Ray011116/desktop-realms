@@ -33,6 +33,7 @@ export function Roster({
       <div className="roster">
         {state.disciples.map((d, i) => {
           const m = g.members[i];
+          const best = g.pairs[i].indexOf(Math.max(...g.pairs[i]));
           return (
             <button key={d.life!.uid} onClick={() => follow(i)}>
               <strong>
@@ -44,11 +45,26 @@ export function Roster({
                 {d.life?.age} 岁 · 经验 {m.experience} · 疲劳 {m.fatigue}/5 ·
                 出勤 {m.runs}
               </small>
+              <small>
+                {m.gift} · {m.retires} 岁退役{" "}
+                {g.pairs[i][best] >= 3 &&
+                  " · 搭档 " + g.names[best] + " ×" + g.pairs[i][best]}
+              </small>
               {d.life?.master && <small>兼修导师　{d.life.master}</small>}
+              {d.life?.relic && <small>{d.life.relic}</small>}
             </button>
           );
         })}
       </div>
+      <details className="manual">
+        <summary>退役名册 · {g.alumni.length} 人</summary>
+        {g.alumni.map((a) => (
+          <p key={a.uid}>
+            第 {1 + Math.floor(a.tick / 240)} 年 · {a.name} · {a.job} · {a.runs}{" "}
+            次委托，{a.years} 岁退役，手札传给 {a.heir}。
+          </p>
+        ))}
+      </details>
       <details className="manual">
         <summary>公会规则</summary>三人小队每月结算一次。积累 18
         经验后进阶，此后与拥有至少 8

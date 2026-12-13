@@ -243,7 +243,7 @@
       .join("");
     function job(m) {
       return (
-        (m.experience >= 18 ? data.advanced : data.jobs)[m.primary] +
+        (m.experience >= 18 ? (m.branch?data.alternate:data.advanced) : data.jobs)[m.primary] +
         (m.second === null ? "" : " ＋ " + data.jobs[m.second])
       );
     }
