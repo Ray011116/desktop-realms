@@ -15,7 +15,8 @@ export function Roster({
       <div className="strip">
         <h2>{state.land?.name} · 公会</h2>
         <strong>
-          公库 {g.gold} 金　声望 {g.renown}　龙盟 {g.pacts} / 5
+          公库 {g.gold} 金　声望 {g.renown}　兽患 {g.danger} / 10　龙盟{" "}
+          {g.pacts} / 5
         </strong>
       </div>
       <section className="dispatch">
@@ -69,6 +70,9 @@ export function Roster({
         <summary>公会规则</summary>三人小队每月结算一次。积累 18
         经验后进阶，此后与拥有至少 8
         经验的另一职业成员同行时，可花五金兼修。声望满八后每六个月有机会求取龙盟。五重誓约集齐后，云海、金枝岛与星门的委托开放。
+        <p>
+          会长可定下月组队方针。休养减少疲惫成员出勤，育新优先新人，远征把补给预算从三金提高到五金。巡防降低兽患，公会建筑升阶增加成功机会。兽患达七时会优先处理魔兽委托。
+        </p>
       </details>
     </div>
   );

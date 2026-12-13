@@ -107,6 +107,9 @@ export function landmarks(l?: Land) {
   }));
 }
 export type Guild = {
+  danger: number;
+  bonus: number;
+  omen: boolean;
   alumni: {
     uid: number;
     name: string;

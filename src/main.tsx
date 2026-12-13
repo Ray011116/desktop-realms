@@ -293,7 +293,7 @@ function App() {
       )}
       {land && !settings && (
         <div className="identity">
-          {!star && <Roles v={view} command={command} />}
+          <Roles v={view} command={command} />
           {view.role === "观察" ? (
             <small>
               {star

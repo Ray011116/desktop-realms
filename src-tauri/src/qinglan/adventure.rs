@@ -6,13 +6,16 @@ use crate::{
     guild::{Guild, JOBS, QUESTS, RACES},
     Save,
 };
-const TOWNS: [(&str, &str, &str); 6] = [
+const TOWNS: [(&str, &str, &str); 9] = [
     ("王都", "冠城", "钟楼"),
     ("森庭", "林庭", "月树"),
     ("矿堡", "铁垒", "熔炉"),
     ("花都", "花街", "舞台"),
     ("夜港", "夜港", "灯塔"),
     ("龙岭", "龙巢", "祭坛"),
+    ("云海", "空港", "浮舟"),
+    ("金枝岛", "金枝岛", "神木"),
+    ("星门", "星门", "星盘"),
 ];
 impl Save {
     pub fn new_campaign(seed: u32, fantasy: bool) -> Self {
@@ -141,7 +144,57 @@ impl Qinglan {
         let quest = QUESTS[g.quest].0;
         let before = g.members.clone();
         let pact = g.pacts;
+        let affinity = match self.land.kind.as_str() {
+            "王都" => 0,
+            "森庭" => 1,
+            "矿堡" => 2,
+            "花都" => 3,
+            "夜港" => 4,
+            "龙岭" => 5,
+            "云海" => 6,
+            "金枝岛" => 7,
+            _ => 8,
+        };
+        g.bonus =
+            if affinity == g.quest { 9 } else { 0 } + u32::from(self.land.sites[1].tier - 1) * 2;
         g.finish();
+        let old = g.danger;
+        if g.quest == 4 && g.success {
+            g.danger = g.danger.saturating_sub(4)
+        }
+        if !g.success {
+            g.danger = (g.danger + 1).min(10)
+        }
+        if old < 7 && g.danger >= 7 {
+            g.changes.push("魔兽逼近，公会优先处理兽患。".into())
+        }
+        if old >= 7 && g.danger < 7 {
+            g.changes.push("魔兽退去，商道重新开放。".into())
+        }
+        if g.success && g.quest == 3 {
+            self.land.population = (self.land.population + 3).min(2000)
+        }
+        if tick.is_multiple_of(240) {
+            let cost = 5 + self.land.population / 120;
+            g.gold = g.gold.saturating_sub(cost);
+            if g.danger >= 7 || g.gold == 0 {
+                self.land.population = self.land.population.saturating_sub(25).max(18)
+            } else if g.gold >= 45 {
+                if let Some(s) = self
+                    .land
+                    .sites
+                    .iter_mut()
+                    .filter(|s| s.tier < 3)
+                    .min_by_key(|s| s.tier)
+                {
+                    s.tier += 1;
+                    s.built = tick;
+                    g.gold -= 18;
+                    g.changes
+                        .push(format!("花费十八金将{}扩建至{}阶。", s.name, s.tier));
+                }
+            }
+        }
         let result = if g.success { "完成" } else { "未完成" };
         let team = g
             .party
@@ -289,6 +342,28 @@ impl Realm {
                 }
             }
         }
+        if tick.is_multiple_of(240) {
+            self.diplomacy(tick);
+            let next = self.regions.len();
+            if next < TOWNS.len() {
+                if let Some(source) = self
+                    .regions
+                    .iter()
+                    .find(|r| r.guild.as_ref().unwrap().pacts == 5)
+                {
+                    let mut r =
+                        Qinglan::generate(Land::new(roll(self.seed, 920 + next as u64), 0, false));
+                    r.open_guild(next);
+                    r.land.since = tick;
+                    let msg = format!(
+                        "{}取得五重龙盟，开辟通向{}的航路。",
+                        source.land.name, r.land.name
+                    );
+                    self.regions.push(r);
+                    self.record(tick, next, msg)
+                }
+            }
+        }
         if !self.watches.is_empty() {
             self.collect_stories(tick)
         }
@@ -337,4 +412,152 @@ fn retirement_keeps_old_history_and_resets_social_ties() {
         r.disciples[0].name
     );
     assert!(w.state.watches[0].entries[0].text.contains("退役"));
+}
+impl Realm {
+    pub fn intervene(
+        &mut self,
+        tick: u64,
+        index: usize,
+        role: &str,
+        school: Option<usize>,
+        cmd: &str,
+        uid: Option<u32>,
+    ) -> Result<(), String> {
+        let r = &mut self.regions[index];
+        let g = r.guild.as_mut().ok_or("该地区没有公会")?;
+        let mut hero = None;
+        let msg = match (role, cmd) {
+            ("会长", _) if school != Some(index) => return Err("只能管理任职公会".into()),
+            ("会长", "均衡" | "休养" | "育新" | "远征") => {
+                g.focus = match cmd {
+                    "休养" => 1,
+                    "育新" => 2,
+                    "远征" => 3,
+                    _ => 0,
+                };
+                r.land.policy = cmd.into();
+                format!("会长改定方针为{cmd}。")
+            }
+            ("会长", "巡防") if g.danger == 0 => return Err("当下没有兽患".into()),
+            ("会长", "巡防") if g.gold < 6 => return Err("巡防需要六金".into()),
+            ("会长", "巡防") => {
+                g.danger = g.danger.saturating_sub(3);
+                g.gold -= 6;
+                "花费六金巡防，兽患降低。".into()
+            }
+            ("会长", "扩建") => {
+                if g.gold < 18 {
+                    return Err("扩建需要十八金".into());
+                }
+                let site = r
+                    .land
+                    .sites
+                    .iter_mut()
+                    .filter(|s| s.tier < 3)
+                    .min_by_key(|s| s.tier)
+                    .ok_or("已全部建至三阶")?;
+                site.tier += 1;
+                site.built = tick;
+                g.gold -= 18;
+                format!("会长花费十八金扩建{}至{}阶。", site.name, site.tier)
+            }
+            ("造物主", "赐金") => {
+                g.gold += 15;
+                "公库获赐十五金。".into()
+            }
+            ("造物主", "星谕") => {
+                if g.omen {
+                    return Err("公会正在等候下一次星谕委托".into());
+                }
+                g.omen = true;
+                "下月将收到古龙或新航路的特别委托。".into()
+            }
+            ("造物主", "赐福") => {
+                let i = r
+                    .disciples
+                    .iter()
+                    .position(|d| Some(d.life.uid) == uid)
+                    .ok_or("请重新选择冒险者")?;
+                hero = Some(i);
+                let m = &mut g.members[i];
+                m.fatigue = 0;
+                let former = m.job();
+                m.experience += 6;
+                let msg = if former != m.job() {
+                    format!("{}获得六点经验，疲劳清零，进阶为{}。", g.names[i], m.job())
+                } else {
+                    format!("{}获得六点经验，疲劳清零。", g.names[i])
+                };
+                let d = &mut r.disciples[i];
+                d.life.office = match m.second {
+                    Some(c) => format!("{} · {}", m.job(), JOBS[c]),
+                    None => m.job().into(),
+                };
+                d.life.merit = m.experience;
+                d.energy = 5;
+                msg
+            }
+            _ => return Err("当前身份无法执行该操作".into()),
+        };
+        if let Some(i) = hero {
+            r.mark(tick, i, r.disciples[i].x, msg.clone());
+            if let Some(w) = self
+                .watches
+                .iter_mut()
+                .find(|w| w.region == index && Some(w.uid) == uid)
+            {
+                w.entries.push_front(crate::atlas::Notice {
+                    tick,
+                    region: index,
+                    text: msg.clone(),
+                });
+                w.entries.truncate(36);
+            }
+        } else {
+            r.public_record(tick, r.land.coord(1), msg.clone())
+        }
+        self.note(tick, index, msg);
+        Ok(())
+    }
+}
+#[test]
+fn authority_and_targets_are_scoped() {
+    let mut w = Save::new_campaign(42, true);
+    let r = &mut w.state;
+    assert!(r.intervene(0, 1, "会长", Some(0), "育新", None).is_err());
+    r.intervene(0, 0, "会长", Some(0), "育新", None).unwrap();
+    assert_eq!(r.regions[0].land.policy, "育新");
+    assert!(r.intervene(0, 0, "观察", None, "赐金", None).is_err());
+    assert!(r.intervene(0, 0, "造物主", None, "赐福", None).is_err());
+    r.watch(0, 1, 0).unwrap();
+    r.intervene(0, 0, "造物主", None, "赐福", Some(1)).unwrap();
+    assert_eq!(r.watches[0].entries.len(), 1);
+    assert_eq!(
+        r.regions[0].guild.as_ref().unwrap().members[0].experience,
+        6
+    );
+    r.intervene(0, 0, "造物主", None, "星谕", None).unwrap();
+    for _ in 0..20 {
+        w.advance()
+    }
+    assert_eq!(w.state.regions[0].guild.as_ref().unwrap().quest, 5);
+}
+#[test]
+fn open_routes_and_sustain_generations() {
+    for seed in 0..12 {
+        let mut w = Save::new_campaign(seed, true);
+        for _ in 0..240 * 320 {
+            w.advance();
+            if w.tick.is_multiple_of(240) {
+                assert!(w.state.valid());
+            }
+        }
+        assert_eq!(w.state.regions.len(), 9);
+        assert!(w
+            .state
+            .regions
+            .iter()
+            .all(|r| !r.guild.as_ref().unwrap().alumni.is_empty()));
+        assert!(!w.state.accords.is_empty());
+    }
 }

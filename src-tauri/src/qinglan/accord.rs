@@ -66,7 +66,33 @@ impl Realm {
         let origin = &x.land.name;
         let dest = &y.land.name;
         let same = x.land.owner.is_some() && x.land.owner == y.land.owner;
-        let desc = if rivalry && !same {
+        let desc = if let (Some(g), Some(h)) = (&mut x.guild, &mut y.guild) {
+            if rivalry {
+                edge.score = (edge.score - 3).max(-9);
+                g.danger = (g.danger + 1).min(10);
+                h.danger = (h.danger + 1).min(10);
+                format!("{origin}与{dest}争夺航路，巡防松懈，两地兽患各增一")
+            } else {
+                edge.score = (edge.score + 2).min(9);
+                if edge.score >= 5 && g.gold.abs_diff(h.gold) >= 15 {
+                    let (rich, poor, from, to) = if g.gold > h.gold {
+                        (g, h, origin, dest)
+                    } else {
+                        (h, g, dest, origin)
+                    };
+                    rich.gold -= 10;
+                    poor.gold += 10;
+                    format!("{from}向盟友{to}送去十金")
+                } else {
+                    let income = if g.danger.max(h.danger) >= 7 { 1 } else { 4 };
+                    g.gold += income;
+                    h.gold += income;
+                    x.land.ties = (x.land.ties + 2).min(100);
+                    y.land.ties = (y.land.ties + 2).min(100);
+                    format!("{origin}与{dest}互市，两地各入{income}金")
+                }
+            }
+        } else if rivalry && !same {
             edge.score = (edge.score - 3).max(-9);
             x.land.renown = (x.land.renown - 2).max(0);
             y.land.renown = (y.land.renown - 2).max(0);

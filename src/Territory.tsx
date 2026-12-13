@@ -11,15 +11,17 @@ export function Roles({ v, command }: Props) {
   return (
     <div className="tools roles" role="group" aria-label="切换身份">
       <b>身份</b>
-      {["观察", "掌门", "天道"].map((role) => (
-        <button
-          key={role}
-          onClick={() => command(role)}
-          aria-pressed={role === v.role}
-        >
-          {role}
-        </button>
-      ))}
+      {(v.fantasy ? ["观察", "会长", "造物主"] : ["观察", "掌门", "天道"]).map(
+        (role) => (
+          <button
+            key={role}
+            onClick={() => command(role)}
+            aria-pressed={role === v.role}
+          >
+            {role}
+          </button>
+        ),
+      )}
     </div>
   );
 }
@@ -36,6 +38,81 @@ export function Orders({
   const owner = land.owner == null ? null : v.map?.[land.owner];
   const school = v.school == null ? null : v.map?.[v.school];
   if (v.role === "观察") return null;
+  if (v.fantasy) {
+    const g = v.world!.state.guild!;
+    return (
+      <div className="tools orders">
+        {v.role === "会长" ? (
+          <>
+            <b>执掌 {school?.name}</b>
+            {v.region !== v.school ? (
+              <button onClick={() => command("会长")}>
+                改任{land.name}会长
+              </button>
+            ) : (
+              <>
+                <small>
+                  {g.gold} 金 · 兽患 {g.danger}
+                </small>
+                {["均衡", "休养", "育新", "远征"].map((p) => (
+                  <button
+                    key={p}
+                    aria-pressed={land.policy === p}
+                    onClick={() => command(p)}
+                  >
+                    {p}
+                  </button>
+                ))}
+                <button onClick={() => command("巡防")}>巡防 · 6 金</button>
+                <button onClick={() => command("扩建")}>扩建 · 18 金</button>
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <b>{land.name}</b>
+            <button onClick={() => command("赐金")}>赐金 ×15</button>
+            <button
+              disabled={g.omen}
+              title="下月安排古龙或新航路委托"
+              onClick={() => command("星谕")}
+            >
+              {g.omen ? "星谕已下" : "星谕"}
+            </button>
+            {desktop ? (
+              <button
+                onClick={() =>
+                  setUid(ds[(ds.indexOf(person!) + 1) % ds.length].life!.uid)
+                }
+              >
+                {person?.name || "选择旅人"} ⇄
+              </button>
+            ) : (
+              <select
+                aria-label="赐福对象"
+                value={person ? uid : 0}
+                onChange={(e) => setUid(Number(e.target.value))}
+              >
+                <option value={0}>选择旅人</option>
+                {ds.map((d) => (
+                  <option key={d.life!.uid} value={d.life!.uid}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              disabled={!person}
+              title="增加六点经验并消除疲劳"
+              onClick={() => command("赐福", v.region, uid)}
+            >
+              赐福
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
   if (dormant(land)) return <small>{land.name}尚无聚落，暂时无法下令。</small>;
   return (
     <div className="tools orders">
@@ -280,19 +357,21 @@ export function Atlas({ v, command }: Props) {
           ))}
         </div>
       )}
-      {!v.fantasy && !dormant(land) && (
+      {!dormant(land) && (
         <details className="manual">
           <summary>
             邦交 · {v.accords?.length ?? 0} 处往来　
-            {(
-              {
-                世家: "商队入丹",
-                王朝: "开仓修渠",
-                妖族: "灵兽采药",
-                分峰: "融雪回泉",
-              } as Record<string, string>
-            )[land.kind] ?? "山门讲道"}{" "}
-            · 每五年一次
+            {v.fantasy
+              ? "互市 · 盟援 · 航路争端"
+              : ((
+                  {
+                    世家: "商队入丹",
+                    王朝: "开仓修渠",
+                    妖族: "灵兽采药",
+                    分峰: "融雪回泉",
+                  } as Record<string, string>
+                )[land.kind] ?? "山门讲道")}{" "}
+            {v.fantasy ? "" : "· 每五年一次"}
           </summary>
           <div className="ledger">
             {v.accords?.length ? (
@@ -634,11 +713,7 @@ export function Floating({
               </>
             ) : tools ? (
               <>
-                {v.fantasy ? (
-                  <b>本月委托 · {v.quest}</b>
-                ) : (
-                  <Roles v={v} command={command} />
-                )}
+                <Roles v={v} command={command} />
                 <Orders
                   desktop
                   key={[v.seed, v.region, land?.era].join("-")}

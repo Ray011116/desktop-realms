@@ -275,6 +275,10 @@ fn realm(
             };
             v.role = command;
         }
+        "观察" | "会长" | "造物主" if fantasy && value as usize == index => {
+            v.school = (command == "会长").then_some(index);
+            v.role = command;
+        }
         "keep" if !desktop => {
             v.points = checkpoint::keep(db.lock().unwrap().active(), &v.world, "手动")?;
         }
@@ -299,7 +303,11 @@ fn realm(
             v.world.state.note(
                 v.world.tick,
                 index,
-                format!("推演了{value}年，兴衰与改名见山河志。"),
+                if fantasy {
+                    format!("推演了{value}年，远征与转职见大陆志。")
+                } else {
+                    format!("推演了{value}年，兴衰与改名见山河志。")
+                },
             );
             store::save_world(db.lock().unwrap().active(), &v.world)?;
         }
@@ -326,6 +334,12 @@ fn realm(
             v.desktop_area = 0;
             v.away = None;
             v.speed = 1;
+        }
+        _ if fantasy && value as usize == index => {
+            v.world
+                .state
+                .intervene(v.world.tick, index, &v.role, v.school, &command, target)?;
+            store::save_world(db.lock().unwrap().active(), &v.world)?;
         }
         _ => {
             if value as usize != index {

@@ -102,6 +102,14 @@ impl Member {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Guild {
     #[serde(default)]
+    pub danger: u32,
+    #[serde(default)]
+    pub bonus: u32,
+    #[serde(default)]
+    pub focus: u8,
+    #[serde(default)]
+    pub omen: bool,
+    #[serde(default)]
     pub pairs: [[u8; 9]; 9],
     #[serde(default)]
     pub alumni: std::collections::VecDeque<Veteran>,
@@ -126,6 +134,10 @@ impl Default for Guild {
 impl Guild {
     pub fn new(seed: u32) -> Self {
         Self {
+            danger: 0,
+            bonus: 0,
+            focus: 0,
+            omen: false,
             pairs: [[0; 9]; 9],
             alumni: Default::default(),
             names: NAMES.iter().map(|s| s.to_string()).collect(),
@@ -168,7 +180,16 @@ impl Guild {
         for (i, m) in self.members.iter_mut().enumerate() {
             m.fatigue = m.fatigue.saturating_sub(if i == 6 { 2 } else { 1 })
         }
-        self.quest = if self.pacts == 5 && week.is_multiple_of(3) {
+        self.quest = if self.omen {
+            self.omen = false;
+            if self.pacts < 5 {
+                5
+            } else {
+                6 + self.draw(3) as usize
+            }
+        } else if self.danger >= 7 && !week.is_multiple_of(6) {
+            4
+        } else if self.pacts == 5 && week.is_multiple_of(3) {
             6 + self.draw(3) as usize
         } else if self.renown >= 8 && week.is_multiple_of(6) {
             5
@@ -192,8 +213,13 @@ impl Guild {
                         .iter()
                         .map(|&j| u32::from(self.pairs[i][j] >= 3))
                         .sum::<u32>()
-                    + 12
-                    - m.fatigue.min(4) * 3;
+                    + if self.focus == 2 && m.experience < 18 {
+                        10
+                    } else {
+                        0
+                    }
+                    + 20
+                    - m.fatigue.min(4) * if self.focus == 1 { 5 } else { 3 };
                 candidates.push((score, i));
             }
             self.party.push(candidates.into_iter().max().unwrap().1);
@@ -214,7 +240,8 @@ impl Guild {
             .iter()
             .filter(|&&i| self.members[i].fatigue >= 2)
             .count() as u32;
-        let supply = if self.gold >= 3 { 3 } else { 0 };
+        let budget = if self.focus == 3 { 5 } else { 3 };
+        let supply = budget.min(self.gold);
         let difficulty = match self.quest {
             5 => 77,
             6.. => 88,
@@ -245,6 +272,7 @@ impl Guild {
             })
             .sum::<u32>();
         let odds = (52
+            + self.bonus
             + skills * 25
             + local * 9
             + veteran * 5
@@ -252,7 +280,7 @@ impl Guild {
             + self.pacts.min(5)
             + teamwork
             + aptitude)
-            .saturating_sub(difficulty + tired * 7)
+            .saturating_sub(difficulty + tired * 7 + self.danger * 2)
             .clamp(12, 95);
         self.odds = odds;
         self.success = self.draw(100) < odds;
@@ -267,6 +295,11 @@ impl Guild {
         };
         self.gold = self.gold - supply + reward;
         self.reason=format!("{}、{} · 胜任 {skills}/2 · 熟悉当地 {local} 人 · 疲惫 {tired} 人 · 成功率 {odds}% · 补给 −{supply} / 收入 +{reward}",JOBS[first],JOBS[second]);
+        self.reason.push_str(&format!(
+            " · 城镇 +{} / 兽患 −{}",
+            self.bonus,
+            self.danger * 2
+        ));
         self.reason
             .push_str(&format!(" · 羁绊 +{teamwork} / 天赋 +{aptitude}"));
         if self.success {
