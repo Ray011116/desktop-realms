@@ -78,6 +78,7 @@ impl Qinglan {
             return;
         }
         let (x, y) = (left.life.uid, right.life.uid);
+        let family = related(left, right);
         let kin = left.life.mentor == y || right.life.mentor == x;
         let close = left.life.nature == right.life.nature || kin;
         let adults = left.life.age >= 20 && right.life.age >= 20;
@@ -110,7 +111,9 @@ impl Qinglan {
                     38
                 };
         edge.score = (edge.score + if dispute { -2 } else { 2 }).clamp(-8, 8);
-        let title = if kin {
+        let title = if family {
+            "家人"
+        } else if kin {
             "师徒"
         } else if edge.score >= 6 && adults && (single || edge.label == "道侣") {
             "道侣"
@@ -158,6 +161,169 @@ impl Qinglan {
         }
     }
 }
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Household {
+    pub founder: u32,
+    pub name: String,
+    pub generation: u32,
+    pub predecessor: u32,
+    pub previous: String,
+    pub guardian: u32,
+    pub elder: String,
+}
+impl Household {
+    pub(super) fn successor(&self, d: &Disciple, partner: Option<&Disciple>) -> Self {
+        Self {
+            founder: if self.founder == 0 {
+                d.life.uid
+            } else {
+                self.founder
+            },
+            name: if self.name.is_empty() {
+                d.name.clone()
+            } else {
+                self.name.clone()
+            },
+            generation: self.generation.max(1) + 1,
+            predecessor: d.life.uid,
+            previous: d.name.clone(),
+            guardian: partner.map_or(0, |p| p.life.uid),
+            elder: partner.map_or_else(String::new, |p| p.name.clone()),
+        }
+    }
+}
+fn related(a: &Disciple, b: &Disciple) -> bool {
+    let x = &a.life.house;
+    let y = &b.life.house;
+    (x.founder != 0 && x.founder == y.founder)
+        || x.guardian == b.life.uid
+        || y.guardian == a.life.uid
+        || (x.guardian != 0 && x.guardian == y.guardian)
+}
+impl Qinglan {
+    pub(super) fn successor_house(&self, index: usize) -> Household {
+        let d = &self.disciples[index];
+        let partner = self
+            .bonds
+            .iter()
+            .find(|b| matches!(b.label.as_str(), "伴侣" | "道侣") && b.includes(d.life.uid))
+            .and_then(|b| {
+                self.disciples
+                    .iter()
+                    .find(|p| p.life.uid != d.life.uid && b.includes(p.life.uid))
+            });
+        d.life.house.successor(d, partner)
+    }
+    pub(super) fn team_bonus(&self) -> i32 {
+        let Some(g) = self.guild.as_ref() else {
+            return 0;
+        };
+        let mut value = 0;
+        for (pos, &i) in g.party.iter().enumerate() {
+            for &j in &g.party[..pos] {
+                if let Some(b) = self.bonds.iter().find(|b| {
+                    b.includes(self.disciples[i].life.uid) && b.includes(self.disciples[j].life.uid)
+                }) {
+                    value += match b.label.as_str() {
+                        "伴侣" | "挚友" | "家人" => 2,
+                        "宿敌" | "对手" => -2,
+                        _ => 0,
+                    };
+                }
+            }
+        }
+        value
+    }
+    pub(super) fn fellowship(&mut self, tick: u64, party: &[usize], success: bool) {
+        let a = party[0];
+        let b = party[if tick.is_multiple_of(40) { 1 } else { 2 }];
+        let (l, r) = (&self.disciples[a], &self.disciples[b]);
+        let (x, y) = (l.life.uid, r.life.uid);
+        let mentor = l.life.mentor == y || r.life.mentor == x;
+        let family = related(l, r);
+        let single = !self.bonds.iter().any(|e| {
+            e.label == "伴侣"
+                && (e.includes(x) || e.includes(y))
+                && !(e.includes(x) && e.includes(y))
+        });
+        let idx = self
+            .bonds
+            .iter()
+            .position(|e| e.includes(x) && e.includes(y))
+            .unwrap_or_else(|| {
+                self.bonds.push(Bond {
+                    a: x,
+                    b: y,
+                    label: String::new(),
+                    score: 0,
+                    since: tick,
+                });
+                self.bonds.len() - 1
+            });
+        let edge = &mut self.bonds[idx];
+        let old = edge.score;
+        edge.score = (old + if success { 2 } else { -2 }).clamp(-8, 8);
+        let title = if family {
+            "家人"
+        } else if mentor {
+            "师徒"
+        } else if single && edge.score >= 6 && l.life.age >= 20 && r.life.age >= 20 {
+            "伴侣"
+        } else if edge.score >= 4 {
+            "挚友"
+        } else if edge.score >= 2 {
+            "好友"
+        } else if edge.score <= -4 {
+            "宿敌"
+        } else if edge.score < 0 {
+            "对手"
+        } else {
+            "队友"
+        };
+        if edge.label == title {
+            return;
+        }
+        edge.label = title.into();
+        edge.since = tick;
+        let why = if old < 0 && success {
+            "在返程中冰释前嫌"
+        } else if success {
+            "携手完成委托"
+        } else {
+            "因委托失利发生争执"
+        };
+        for (i, j) in [(a, b), (b, a)] {
+            self.mark(
+                tick,
+                i,
+                self.land.coord(1),
+                format!("与{}{why}，如今是{title}。", self.disciples[j].name),
+            );
+        }
+    }
+}
+#[test]
+fn partners_raise_a_successor_without_transferring_romance() {
+    let mut r = crate::Save::new_campaign(418, true).state.regions.remove(0);
+    for d in &mut r.disciples {
+        d.life.age = 26
+    }
+    for t in 1..=4 {
+        r.fellowship(t * 40, &[0, 1, 2], true)
+    }
+    assert_eq!(r.bonds[0].label, "伴侣");
+    let h = r.successor_house(0);
+    assert_eq!(h.guardian, 2);
+    assert_eq!(h.predecessor, 1);
+    r.forget(1);
+    r.disciples[0].life.uid = 10;
+    r.disciples[0].life.house = h;
+    for t in 1..=4 {
+        r.fellowship(t * 40, &[0, 1, 2], true)
+    }
+    assert_eq!(r.bonds[0].label, "家人");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

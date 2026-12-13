@@ -537,6 +537,7 @@ function App() {
             </div>
             {view.world && (
               <Journal
+                follow={(i) => setCamera({ ...home, zoom: 2, track: i })}
                 key={[view.seed, view.region, camera.track ?? "all"].join("-")}
                 world={view.world}
                 ranks={view.ranks}

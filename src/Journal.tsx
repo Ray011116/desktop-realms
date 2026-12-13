@@ -6,12 +6,14 @@ import { journalEntries, nearestSite } from "./history";
 import "./journal.css";
 
 export function Journal({
+  follow,
   world,
   ranks,
   person,
   visit,
   away,
 }: {
+  follow: (i: number) => void;
   world: NonNullable<View["world"]>;
   ranks: View["ranks"];
   person: number | null;
@@ -45,6 +47,37 @@ export function Journal({
           <b>{d.life.wish.temperament}</b>　心愿 · {d.life.wish.goal}　
           {d.life.wish.progress} / {d.life.wish.limit}　
           <small>已如愿 {d.life.wish.fulfilled} 次</small>
+        </div>
+      )}
+      {d?.life && (
+        <div className="kinbar">
+          {d.life.house?.founder ? (
+            <span>
+              {d.life.house.name}一脉 · 第 {d.life.house.generation} 代　承自{" "}
+              {d.life.house.previous}
+              {d.life.house.elder && " · 抚育者 " + d.life.house.elder}
+            </span>
+          ) : (
+            <span>本代立家 · {d.name}</span>
+          )}
+          {world.state.bonds
+            ?.filter((b) => b.a === d.life!.uid || b.b === d.life!.uid)
+            .map((b) => {
+              const other = b.a === d.life!.uid ? b.b : b.a,
+                j = disciples.findIndex((a) => a.life?.uid === other);
+              return j < 0 ? null : (
+                <button
+                  key={other}
+                  onClick={() => follow(j)}
+                  title={
+                    "第 " + (1 + Math.floor(b.since / 240)) + " 年起 · 点击跟随"
+                  }
+                >
+                  {b.label} · {disciples[j].name} {b.score > 0 ? "+" : ""}
+                  {b.score}
+                </button>
+              );
+            })}
         </div>
       )}
       {guild ? (

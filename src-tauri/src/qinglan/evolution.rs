@@ -2,6 +2,8 @@ use super::*;
 #[derive(Debug, Default, PartialEq, Clone, Serialize, Deserialize)]
 pub struct Life {
     #[serde(default)]
+    pub house: society::Household,
+    #[serde(default)]
     pub wish: wish::Wish,
     pub uid: u32,
     pub age: u32,
@@ -208,6 +210,7 @@ impl Qinglan {
     }
     pub(super) fn succession(&mut self, index: usize, tick: u64, calamity: bool) {
         let source = self.disciples[index].clone();
+        let house = self.successor_house(index);
         self.forget(source.life.uid);
         let mentor = self
             .disciples
@@ -218,6 +221,10 @@ impl Qinglan {
             .map(|(i, _)| i)
             .unwrap_or((index + 1) % 5);
         let mut junior = self.student(mentor);
+        junior.life.house = house;
+        if junior.life.house.guardian != 0 {
+            junior.life.talent = (junior.life.talent + 1).min(9)
+        }
         junior.life.duty = source.life.duty;
         let heir = self
             .disciples

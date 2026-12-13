@@ -137,6 +137,11 @@ impl Qinglan {
         }
     }
     fn expedition(&mut self, tick: u64) -> Option<(String, bool, bool)> {
+        let social = if tick.is_multiple_of(20) {
+            self.team_bonus()
+        } else {
+            0
+        };
         let phase = tick % 20;
         let g = self.guild.as_mut().unwrap();
         for d in &mut self.disciples {
@@ -178,7 +183,10 @@ impl Qinglan {
         };
         g.bonus =
             if affinity == g.quest { 9 } else { 0 } + u32::from(self.land.sites[1].tier - 1) * 2;
+        g.social = social;
         g.finish();
+        let participants = g.party.clone();
+        let success = g.success;
         let old = g.danger;
         if g.quest == 4 && g.success {
             g.danger = g.danger.saturating_sub(4)
@@ -227,6 +235,7 @@ impl Qinglan {
         let mut report = format!("{team}{result}「{quest}」。");
         let mut moments = vec![];
         for &i in &g.party {
+            let mentor = g.members[i].mentor.map(|j| self.disciples[j].life.uid);
             let d = &mut self.disciples[i];
             let m = &g.members[i];
             if g.success && g.quest == d.life.wish.route {
@@ -261,6 +270,7 @@ impl Qinglan {
             }
             if before[i].second != m.second {
                 let teacher = g.names[m.mentor.unwrap()].clone();
+                d.life.mentor = mentor.unwrap();
                 d.life.master.clone_from(&teacher);
                 moments.push((
                     i,
@@ -300,6 +310,7 @@ impl Qinglan {
                 self.highlight(c)
             }
         }
+        self.fellowship(tick, &participants, success);
         if tick.is_multiple_of(240) {
             self.turn_year(tick)
         }
@@ -322,11 +333,12 @@ impl Qinglan {
     fn turn_year(&mut self, tick: u64) {
         for i in 0..9 {
             self.disciples[i].life.age += 1;
-            let d = &self.disciples[i];
-            let g = self.guild.as_mut().unwrap();
-            if d.life.age < g.members[i].retires {
+            if self.disciples[i].life.age < self.guild.as_ref().unwrap().members[i].retires {
                 continue;
             }
+            let house = self.successor_house(i);
+            let d = &self.disciples[i];
+            let g = self.guild.as_mut().unwrap();
             let id = self.next_id;
             self.next_id += 1;
             let mut name = alias(self.land.seed, id);
@@ -336,7 +348,7 @@ impl Qinglan {
             let last = d.name.clone();
             let old = &g.members[i];
             let mut rookie = crate::guild::Member::rookie(i, old.primary);
-            rookie.experience = (old.experience / 12).min(8);
+            rookie.experience = (old.experience / 12 + u32::from(house.guardian != 0)).min(8);
             g.alumni.push_front(crate::guild::Veteran {
                 uid: d.life.uid,
                 name: last.clone(),
@@ -358,11 +370,13 @@ impl Qinglan {
             }
             let site = self.land.coord(1);
             let msg = format!("{} 岁退役，将冒险手札交给{name}。", d.life.age);
+            self.forget(d.life.uid);
             self.mark(tick, i, site, msg);
             let mut next = Disciple::new(&name, site, Task::练习);
             next.life = evolution::Life::new(self.land.seed, id, false);
             next.life.nature = RACES[i].into();
             next.life.age = 18;
+            next.life.house = house;
             next.life.relic = format!("{}的冒险手札", last);
             self.disciples[i] = next;
             self.mark(tick, i, site, format!("接过{last}的手札，加入公会。"));

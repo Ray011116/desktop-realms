@@ -124,3 +124,15 @@
     max-height: 62px;
   }
 }
+.kinbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 0;
+  font-size: 12px;
+}
+.kinbar button {
+  font-size: 12px;
+  padding: 3px 7px;
+}

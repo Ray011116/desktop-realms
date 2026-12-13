@@ -102,6 +102,8 @@ impl Member {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Guild {
     #[serde(default)]
+    pub social: i32,
+    #[serde(default)]
     pub danger: u32,
     #[serde(default)]
     pub bonus: u32,
@@ -135,6 +137,7 @@ impl Guild {
     pub fn new(seed: u32) -> Self {
         Self {
             danger: 0,
+            social: 0,
             bonus: 0,
             focus: 0,
             omen: false,
@@ -288,6 +291,7 @@ impl Guild {
             + teamwork
             + aptitude)
             .saturating_sub(difficulty + tired * 7 + self.danger * 2)
+            .saturating_add_signed(self.social)
             .clamp(12, 95);
         self.odds = odds;
         self.success = self.draw(100) < odds;
@@ -307,8 +311,10 @@ impl Guild {
             self.bonus,
             self.danger * 2
         ));
-        self.reason
-            .push_str(&format!(" · 羁绊 +{teamwork} / 天赋 +{aptitude}"));
+        self.reason.push_str(&format!(
+            " · 羁绊 +{teamwork} / 天赋 +{aptitude} / 交情 {:+}",
+            self.social
+        ));
         if self.success {
             self.renown += 1;
             if self.quest == 5 {

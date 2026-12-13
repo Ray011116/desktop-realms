@@ -48,6 +48,15 @@ export type Land = {
   boon_until: number;
 };
 export type Life = {
+  house?: {
+    founder: number;
+    name: string;
+    generation: number;
+    predecessor: number;
+    previous: string;
+    guardian: number;
+    elder: string;
+  };
   wish?: {
     temperament: string;
     goal: string;
