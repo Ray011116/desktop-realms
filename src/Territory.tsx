@@ -1,3 +1,4 @@
+import { Library } from "./Library";
 import React, { useState, useEffect } from "react";
 import { rank, type View, type Command, landmarks, dormant } from "./model";
 import { Landscape } from "./Landscape";
@@ -201,11 +202,7 @@ export function Orders({
 }
 
 export function Atlas({ v, command }: Props) {
-  const [seed, setSeed] = useState(() =>
-    String(crypto.getRandomValues(new Uint32Array(1))[0]),
-  );
   const land = v.world!.state.land!;
-  const n = Number(seed);
   const [mode, setMode] = useState(false);
   const [years, setYears] = useState(0);
   const [restore, setRestore] = useState(0);
@@ -213,44 +210,7 @@ export function Atlas({ v, command }: Props) {
   const log = mode ? v.history : v.notices;
   return (
     <div className="atlas">
-      <div className="strip">
-        <h2>{v.fantasy ? "星桥纪行" : "方寸仙土"}</h2>
-        <small>第 {1 + Math.floor(v.world!.tick / 240)} 年 · 每年 240 步</small>
-        <select
-          aria-label="存档"
-          value={v.seed}
-          onChange={(e) => command("switch", Number(e.target.value))}
-        >
-          {v.slots?.map((s) => (
-            <option key={s} value={s}>
-              种子 {s}
-            </option>
-          ))}
-        </select>
-        <input
-          aria-label="新世界种子"
-          title="相同种子可重现同一开局"
-          inputMode="numeric"
-          value={seed}
-          onChange={(e) =>
-            setSeed(e.target.value.replace(/\D/g, "").slice(0, 10))
-          }
-        />
-        <button
-          title="随机种子"
-          onClick={() =>
-            setSeed(String(crypto.getRandomValues(new Uint32Array(1))[0]))
-          }
-        >
-          换种
-        </button>
-        <button
-          disabled={!seed || n > 4294967295 || v.slots?.includes(n)}
-          onClick={() => command("create", n)}
-        >
-          另开一界
-        </button>
-      </div>
+      <Library v={v} command={command} />
       <details className="manual points">
         <summary>留档与恢复 · {v.points?.length ?? 0} 份</summary>
         <div className="strip">
@@ -545,6 +505,8 @@ export function Floating({
   error,
 }: Props & { act: (id: string) => void; error: string }) {
   const [camera, setCamera] = useState<Camera>(() => locate(v.prefs.anchor, 1));
+  const touring = React.useRef(v.prefs.tour);
+  touring.current = v.prefs.tour;
   const [hover, setHover] = useState<number | null>(null);
   const [tools, setTools] = useState(false);
   const [links, setLinks] = useState(false);
@@ -601,7 +563,24 @@ export function Floating({
     }
     previous.current = { index: camera.track, uid: target?.life?.uid };
   }, [camera.track, target?.life?.uid]);
-  const current = target ? { ...camera, center: target.x } : camera;
+  const site =
+    v.prefs.tour && v.tourSite != null
+      ? landmarks(world?.state.land)?.[v.tourSite]
+      : undefined;
+  const current = v.prefs.tour
+    ? site
+      ? locate(site.x, 2)
+      : home
+    : target
+      ? { ...camera, center: target.x }
+      : camera;
+  useEffect(() => {
+    if (v.prefs.tour) {
+      setCamera(home);
+      setHover(null);
+      setPage(0);
+    }
+  }, [v.prefs.tour]);
   const chosen = hover ?? camera.track;
   const d = chosen === null ? undefined : ds[chosen];
   const land = world?.state.land;
@@ -613,6 +592,10 @@ export function Floating({
       : [];
   const record = entries[page % entries.length];
   const jump = (c: Camera) => {
+    if (touring.current) {
+      touring.current = false;
+      act("hold");
+    }
     setCamera(c);
     setPage(0);
     setHover(null);
@@ -620,6 +603,7 @@ export function Floating({
     setLinks(false);
   };
   const enabled = !!v.interactive;
+  const headline = v.bulletin;
   return (
     <div className={"floating " + (enabled ? "active" : "")}>
       {enabled && (
@@ -654,6 +638,41 @@ export function Floating({
             </button>
             <button onClick={() => jump(home)}>全景</button>
             <button
+              aria-pressed={v.prefs.tour}
+              title="恢复穿透后自动游览各地"
+              onClick={() => act("tour")}
+            >
+              巡游
+            </button>
+            <button
+              aria-pressed={v.prefs.broadcast}
+              title="恢复穿透后显示各地事件"
+              onClick={() => act("broadcast")}
+            >
+              播报
+            </button>
+            {headline && v.map?.[headline.region]?.name === headline.source && (
+              <button
+                className="visit-news"
+                title={headline.text}
+                onClick={() => {
+                  setTools(false);
+                  setLinks(false);
+                  if (headline.region !== v.region)
+                    command("visit", headline.region);
+                  else jump(home);
+                  if (headline.uid)
+                    setPending({
+                      region: headline.region,
+                      uid: headline.uid,
+                      seed: v.seed,
+                    });
+                }}
+              >
+                去现场 · {headline.source}
+              </button>
+            )}
+            <button
               aria-pressed={links}
               onClick={() => {
                 setLinks(!links);
@@ -670,7 +689,7 @@ export function Floating({
             <button
               onClick={() => jump({ ...current, zoom: (current.zoom % 3) + 1 })}
             >
-              {camera.zoom}×
+              {current.zoom}×
             </button>
             <button
               aria-pressed={tools}
@@ -702,6 +721,7 @@ export function Floating({
                       onClick={() => {
                         setPending({ ...a, seed: v.seed });
                         if (a.region !== v.region) command("visit", a.region);
+                        else if (v.prefs.tour) act("hold");
                       }}
                     >
                       {a.name} · {v.map![a.region].name}
@@ -789,7 +809,28 @@ export function Floating({
             <em>
               {season(world!.tick)} · {Math.floor(world!.tick / 240) + 1}年
             </em>
+            {v.prefs.tour && (
+              <b className="tour-label">
+                {enabled ? "巡游暂停" : (site?.name ?? "巡游 · 全景")}
+              </b>
+            )}
           </div>
+        )}
+        {!enabled && v.prefs.broadcast && v.bulletin && (
+          <aside
+            className={"bulletin" + (v.fantasy ? " fantasy" : "")}
+            aria-label="事件播报"
+          >
+            <div>
+              <strong>{v.bulletin.kind}</strong>
+              <b>{v.bulletin.source}</b>
+              <time>
+                第 {1 + Math.floor(v.bulletin.tick / 240)} 年 ·{" "}
+                {1 + Math.floor((v.bulletin.tick % 240) / 20)} 月
+              </time>
+            </div>
+            <p>{v.bulletin.text}</p>
+          </aside>
         )}
         <Landscape
           overlay

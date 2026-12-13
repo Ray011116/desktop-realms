@@ -208,6 +208,7 @@ fn smoke_fixture() {
         w.advance()
     }
     let v = View {
+        air: Default::default(),
         points: vec![],
         world: w,
         prefs: Preferences::default(),

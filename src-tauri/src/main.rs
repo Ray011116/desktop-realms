@@ -9,6 +9,7 @@ mod atlas_tests;
 mod checkpoint;
 mod desktop;
 mod guild;
+mod library;
 mod qinglan;
 mod world;
 type Save = world::World<atlas::Realm>;
@@ -28,6 +29,8 @@ use tauri::{
 #[serde(rename_all = "camelCase")]
 struct View {
     #[serde(skip)]
+    air: qinglan::air::Air,
+    #[serde(skip)]
     world: Save,
     #[serde(skip)]
     points: Vec<checkpoint::Point>,
@@ -35,6 +38,7 @@ struct View {
     desktop_area: usize,
     role: String,
     school: Option<usize>,
+    #[serde(skip)]
     slots: Vec<u32>,
     prefs: Preferences,
     layout: Layout,
@@ -68,6 +72,10 @@ fn snapshot(app: AppHandle) -> View {
 }
 #[derive(Serialize, Clone)]
 struct Projected<'a> {
+    slots: &'a [u32],
+    #[serde(rename = "tourSite")]
+    tour_site: Option<usize>,
+    bulletin: Option<&'a qinglan::air::Bulletin>,
     fantasy: bool,
     quest: Option<&'static str>,
     links: Vec<WatchLink<'a>>,
@@ -117,6 +125,17 @@ fn project(v: &View, desktop: bool) -> Projected<'_> {
     use qinglan::cultivation::*;
     let brief = desktop && !v.interactive;
     Projected {
+        slots: if desktop { &[] } else { &v.slots },
+        tour_site: if desktop && v.prefs.tour {
+            v.air.site(&v.world, region)
+        } else {
+            None
+        },
+        bulletin: if desktop && v.prefs.broadcast {
+            v.air.story.as_ref()
+        } else {
+            None
+        },
         fantasy: r.fantasy(),
         quest: r.regions[region]
             .guild
@@ -189,6 +208,35 @@ fn fetch(app: AppHandle, window: tauri::WebviewWindow) -> Result<serde_json::Val
 }
 
 #[tauri::command]
+fn manage(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    seed: u32,
+    fantasy: bool,
+    operation: String,
+    seeds: Vec<u32>,
+) -> Result<Vec<library::Record>, String> {
+    let shared = app.state::<Shared>();
+    let mut state = shared.lock().unwrap();
+    if window.label() != "panel"
+        || state.view.world.state.seed != seed
+        || state.view.world.state.fantasy() != fantasy
+    {
+        return Err("世界已切换，请重新打开世界管理".into());
+    }
+    let list = library::manage(state.active(), seed, &operation, &seeds)?;
+    if operation != "list" {
+        state.view.slots = store::slots(state.active())?;
+        state.view.revision += 1;
+        let payload =
+            serde_json::to_string(&project(&state.view, false)).map_err(|e| e.to_string())?;
+        drop(state);
+        app.emit_str_to("panel", "scene", payload)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(list)
+}
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
 fn realm(
     app: AppHandle,
@@ -213,6 +261,10 @@ fn realm(
         return Err("世界或地界已变，请重新选择".into());
     }
     let db = app.state::<Shared>();
+    let reset_air = matches!(
+        command.as_str(),
+        "switch" | "create" | "restore" | "years" | "theme"
+    );
     match command.as_str() {
         "theme" if value <= 1 => {
             let next = value == 1;
@@ -251,9 +303,14 @@ fn realm(
             v.world.state.watch(area, uid, v.world.tick)?;
             store::save_world(db.lock().unwrap().active(), &v.world)?;
         }
-        "pin" if !desktop => v.desktop_area = v.area,
+        "pin" if !desktop && value <= 640 => {
+            v.desktop_area = v.area;
+            v.prefs.anchor = value;
+            v.prefs.tour = false;
+        }
         "visit" if (value as usize) < v.world.state.regions.len() => {
             if desktop {
+                v.prefs.tour = false;
                 v.desktop_area = value as usize
             } else {
                 v.area = value as usize
@@ -315,6 +372,9 @@ fn realm(
             let guard = db.lock().unwrap();
             store::save_world(guard.active(), &v.world)?;
             if command == "create" {
+                if library::discarded(guard.active(), value)? {
+                    return Err("此种子在回收站中，请先恢复或彻底删除".into());
+                }
                 if v.slots.contains(&value) {
                     return Err("这个种子已经有存档，直接切换即可".into());
                 }
@@ -389,7 +449,28 @@ fn realm(
             store::save_world(db.lock().unwrap().active(), &v.world)?;
         }
     }
+    if reset_air {
+        v.air = Default::default();
+    }
     change(&app, v, false)
+}
+
+fn present(v: &mut View) {
+    if v.interactive
+        || v.hidden
+        || v.paused
+        || v.layout.fullscreen
+        || !(v.prefs.tour || v.prefs.broadcast)
+    {
+        v.air.suspend();
+    } else {
+        v.air.run(
+            std::time::Instant::now(),
+            &v.world,
+            &mut v.desktop_area,
+            &v.prefs,
+        );
+    }
 }
 
 // These changes run on the window event loop. Never hold the state lock across a window call.
@@ -405,6 +486,13 @@ fn change(app: &AppHandle, mut next: View, force: bool) -> Result<(), String> {
     if next == old && !force {
         return Ok(());
     }
+    if next.prefs.tour != old.prefs.tour
+        || next.prefs.broadcast != old.prefs.broadcast
+        || next.prefs.dwell != old.prefs.dwell
+    {
+        next.air = Default::default();
+    }
+    present(&mut next);
     let apply = |v: &View| {
         desktop::place(
             app,
@@ -498,6 +586,7 @@ fn pulse(app: &AppHandle, batch: u64) -> Result<(), String> {
     for _ in 0..steps {
         advance(v)
     }
+    present(v);
     v.revision += 1;
     let saved = if v.world.tick / 30 != before / 30 {
         store::save_world(db, &v.world)
@@ -597,6 +686,9 @@ fn action(app: &AppHandle, id: &str) -> Result<(), String> {
         "fast" => v.speed = 5,
         "rapid" => v.speed = 10,
         "power" => v.prefs.low_power = !v.prefs.low_power,
+        "tour" => v.prefs.tour = !v.prefs.tour,
+        "hold" => v.prefs.tour = false,
+        "broadcast" => v.prefs.broadcast = !v.prefs.broadcast,
         "reset" => {
             v.role = "观察".into();
             v.school = None;
@@ -636,7 +728,15 @@ fn control(
         && !(snapshot(app.clone()).interactive
             && matches!(
                 id.as_str(),
-                "interact" | "show" | "pause" | "normal" | "fast" | "rapid"
+                "interact"
+                    | "show"
+                    | "pause"
+                    | "normal"
+                    | "fast"
+                    | "rapid"
+                    | "tour"
+                    | "hold"
+                    | "broadcast"
             ))
     {
         return Err("请从面板设置".into());
@@ -666,13 +766,15 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     let interact = item("interact", "切换桌面交互 / 穿透")?;
     let pause = item("pause", "暂停 / 继续仙山")?;
     let power = item("power", "切换省电模式")?;
+    let tour = item("tour", "切换自动巡游")?;
+    let news = item("broadcast", "切换事件播报")?;
     let reset = item("reset", "找回仙山并恢复默认")?;
     let sep = PredefinedMenuItem::separator(app)?;
     let exit = item("exit", "退出桌上仙山")?;
     let menu = Menu::with_items(
         app,
         &[
-            &show, &interact, &toggle, &pause, &power, &reset, &sep, &exit,
+            &show, &interact, &toggle, &pause, &tour, &news, &power, &reset, &sep, &exit,
         ],
     )?;
     TrayIconBuilder::with_id("peaks")
@@ -706,7 +808,7 @@ fn main() {
                 }
             });
         }))
-        .invoke_handler(tauri::generate_handler![fetch, control, realm])
+        .invoke_handler(tauri::generate_handler![fetch, control, realm, manage])
         .setup(|app| {
             #[cfg(not(feature = "smoke"))]
             let (db, prefs) = {
@@ -730,6 +832,7 @@ fn main() {
             };
             store::save_world(source, &world)?;
             let view = View {
+                air: Default::default(),
                 points: checkpoint::list(source, world.state.seed)?,
                 world,
                 area: 0,

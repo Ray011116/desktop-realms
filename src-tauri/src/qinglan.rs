@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 pub mod accord;
 mod adventure;
+pub mod air;
 #[cfg(test)]
 mod balance;
 pub mod chronicle;

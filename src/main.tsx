@@ -20,6 +20,9 @@ const overlay = native
 document.body.className = overlay ? "overlay" : "panel";
 const preview: View = {
   prefs: {
+    tour: true,
+    dwell: 12,
+    broadcast: true,
     anchor: 320,
     height: 16,
     onTop: true,
@@ -172,6 +175,8 @@ function App() {
         ? "世界已暂停"
         : "桌面常驻";
   const toggles = [
+    ["tour", "自动巡游", "全景、两处地标、下一地区。手动移动或定景会关闭巡游"],
+    ["broadcast", "事件播报", "穿透时显示各地近况，优先播报牵挂的人物"],
     ["onTop", "始终置顶", "在其他窗口上方显示桌景"],
     ["hideFullscreen", "全屏时避让", "当前屏幕进入全屏时自动隐藏"],
     ["lowPower", "省电模式", "穿透时 12 帧降至 4 帧，交互时 24 帧降至 8 帧"],
@@ -368,6 +373,20 @@ function App() {
             </section>
             <section>
               <h2>常驻</h2>
+              <div className="row">
+                <span>镜头停留</span>
+                <div className="pills">
+                  {[6, 12, 24].map((seconds) => (
+                    <button
+                      key={seconds}
+                      aria-pressed={p.dwell === seconds}
+                      onClick={() => save({ dwell: seconds })}
+                    >
+                      {seconds} 秒
+                    </button>
+                  ))}
+                </div>
+              </div>
               {toggles.map(([id, title, hint]) => (
                 <button
                   role="switch"
@@ -411,11 +430,8 @@ function App() {
             sites={landmarks(land)}
             camera={current}
             setCamera={setCamera}
-            anchor={view.region === view.desktopArea ? p.anchor : -1}
-            pin={(anchor) => {
-              command("pin");
-              save({ anchor });
-            }}
+            anchor={!p.tour && view.region === view.desktopArea ? p.anchor : -1}
+            pin={(anchor) => command("pin", anchor)}
           />
           {land && <Guide view={view} />}
           <div className="observe">

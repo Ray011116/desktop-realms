@@ -477,6 +477,7 @@ export async function createScene(
     camera = initialCamera,
     hits: Focus[] = [],
     state = initial;
+  let drift: { from: number; start: number } | undefined;
   function tick() {
     window.clearTimeout(timer);
     timer = undefined;
@@ -518,11 +519,21 @@ export async function createScene(
       scene = stageFor(width, dark, overlay, state.world);
       key = next;
     }
+    let frame = camera;
+    if (drift) {
+      const u = Math.min(1, (now - drift.start) / 1600);
+      const curve = u * u * (3 - 2 * u);
+      frame = {
+        ...camera,
+        center: drift.from + (camera.center - drift.from) * curve,
+      };
+      if (u >= 1) drift = undefined;
+    }
     hits = scene.draw(
       t,
       state.world,
       Math.min(1, ((now - tickStart) * state.speed) / 1000),
-      camera,
+      frame,
     );
     renderer.render(scene.stage);
     canvas.dataset.ready = "true";
@@ -541,6 +552,21 @@ export async function createScene(
       );
     },
     update(v: View, nextCamera: Camera) {
+      if (
+        !overlay ||
+        v.region !== state.region ||
+        v.seed !== state.seed ||
+        v.fantasy !== state.fantasy ||
+        !v.prefs.tour ||
+        v.interactive ||
+        v.prefs.lowPower ||
+        !frameRate(v, overlay) ||
+        v.tourSite == null
+      ) {
+        drift = undefined;
+      } else if (state.tourSite != null && state.tourSite !== v.tourSite) {
+        drift = { from: camera.center, start: performance.now() };
+      }
       if (v.world?.tick !== state.world?.tick) tickStart = performance.now();
       const defer =
         timer !== undefined &&

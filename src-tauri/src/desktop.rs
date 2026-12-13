@@ -10,6 +10,9 @@ use windows_sys::Win32::{
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Preferences {
+    pub tour: bool,
+    pub dwell: u64,
+    pub broadcast: bool,
     pub anchor: u32,
     pub monitor: String,
     pub height: u32,
@@ -21,6 +24,9 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            tour: true,
+            dwell: 12,
+            broadcast: true,
             anchor: 320,
             monitor: String::new(),
             height: 16,
@@ -34,6 +40,7 @@ impl Default for Preferences {
 impl Preferences {
     pub fn validate(&self) -> Result<(), String> {
         if self.anchor > 640
+            || !matches!(self.dwell, 6 | 12 | 24)
             || !(8..=28).contains(&self.height)
             || !matches!(self.light.as_str(), "auto" | "day" | "night")
         {

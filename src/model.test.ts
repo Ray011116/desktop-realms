@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import { frameRate, night, sceneWidth, type View } from "./model";
 const example: View = {
   prefs: {
+    tour: true,
+    dwell: 12,
+    broadcast: true,
     anchor: 320,
     height: 16,
     onTop: true,

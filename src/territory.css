@@ -6,6 +6,164 @@
   flex-wrap: wrap;
   margin: 9px 0;
 }
+.library {
+  margin: 10px 0;
+  border: 1px solid #d1d9c7;
+  border-top: 3px solid var(--jade);
+  padding: 10px 14px;
+  background: #f5f5eb;
+  font-size: 13px;
+}
+.library .strip {
+  justify-content: flex-start;
+  gap: 9px;
+}
+.library p {
+  margin: 3px 0 10px;
+}
+.library .danger {
+  color: #973d27;
+}
+.library .danger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.shelf {
+  margin: 8px 0;
+  max-height: 210px;
+  overflow-y: auto;
+  background: #fffdf6;
+  border: 1px solid var(--line);
+}
+.shelf label {
+  display: grid;
+  grid-template-columns: 18px 1fr 1.5fr 1.5fr 1.3fr 36px;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  padding: 8px;
+  border-bottom: 1px dotted var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.shelf label:has(:checked) {
+  background: #f5e9ce;
+}
+.shelf label:has(:disabled) {
+  background: #e7eee2;
+  cursor: default;
+}
+.shelf input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+.new-world {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 9px;
+}
+.new-world summary {
+  cursor: pointer;
+  color: var(--jade);
+  font-weight: bold;
+}
+.tour-label {
+  font: 12px "Microsoft YaHei UI";
+  color: #f9d891;
+  letter-spacing: 0;
+}
+.bulletin {
+  pointer-events: none;
+  user-select: none;
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  width: min(435px, 46vw);
+  color: #fff3ce;
+  background: #16352ff0;
+  border: 1px solid #e4be79;
+  outline: 2px solid #183732;
+  box-shadow: 0 3px 0 #162c3599;
+  padding: 5px 10px 6px;
+  font:
+    clamp(12px, 7vh, 15px)/1.42 "Microsoft YaHei UI",
+    sans-serif;
+}
+.bulletin.fantasy {
+  background: #232740f2;
+  outline-color: #282339;
+}
+.bulletin div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #ffe09f;
+}
+.bulletin strong {
+  color: #3d2b1a;
+  background: #f4ce8e;
+  padding: 0 5px;
+}
+.bulletin time {
+  margin-left: auto;
+  color: #e1dfca;
+}
+.bulletin p {
+  margin: 3px 0 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-height: 145px) {
+  .bulletin {
+    top: 5px;
+    padding: 3px 7px;
+    font-size: 12px;
+    width: min(600px, 55vw);
+  }
+  .bulletin div {
+    display: inline-flex;
+    margin-right: 7px;
+  }
+  .bulletin time {
+    display: none;
+  }
+  .bulletin p {
+    display: inline;
+  }
+  .bulletin {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+@media (max-width: 850px) {
+  .plaque em {
+    display: none;
+  }
+  .shelf label {
+    grid-template-columns: 18px 1fr 2fr 2fr;
+  }
+  .shelf label small,
+  .shelf label b {
+    grid-column: 2/-1;
+  }
+}
+@media (max-width: 610px) {
+  .plaque .tour-label {
+    display: none;
+  }
+  .bulletin {
+    right: 6px;
+    width: 53vw;
+  }
+  .plaque {
+    left: 6px;
+  }
+}
 .navigation .places {
   min-width: 0;
   overflow-x: auto;

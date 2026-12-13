@@ -1,5 +1,8 @@
 export type Light = "day" | "night" | "auto";
 export interface Preferences {
+  tour: boolean;
+  dwell: number;
+  broadcast: boolean;
   anchor: number;
   monitor: string;
   height: number;
@@ -141,6 +144,15 @@ export type Guild = {
   }[];
 };
 export interface View {
+  tourSite?: number | null;
+  bulletin?: {
+    region: number;
+    uid?: number | null;
+    source: string;
+    kind: string;
+    tick: number;
+    text: string;
+  } | null;
   fantasy?: boolean;
   quest?: string;
   links?: { uid: number; region: number; name: string }[];

@@ -356,11 +356,39 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     click("继续仙山")?;
     wait(|v| !v.paused)?;
     println!("Checkpoints OK");
-    panel.eval("document.querySelector('.strip button:last-child').click()")?;
+    let hit_control = |selector: &str| -> Result<(), Box<dyn std::error::Error>> {
+        for _ in 0..30 {
+            let (tx, rx) = std::sync::mpsc::channel();
+            panel.eval_with_callback(format!("(()=>{{const b=document.querySelector('{selector}');if(!b||b.disabled)return false;b.click();return true}})()"),move |s|{let _=tx.send(s);})?;
+            if rx.recv_timeout(Duration::from_secs(2))? == "true" {
+                sleep(Duration::from_millis(180));
+                return Ok(());
+            }
+            sleep(Duration::from_millis(100))
+        }
+        Err(format!("Missing control {selector}").into())
+    };
+    hit_control(".manage")?;
+    hit_control(".new-world summary")?;
+    hit_control(".start-world")?;
+    if snapshot(app.clone()).slots.len() != 1 {
+        return Err("Missing new-world confirmation".into());
+    }
+    hit_control(".start-world")?;
     wait(|v| v.slots.len() == 2)?;
     panel.eval("(()=>{let el=document.querySelector('.atlas select'); el.value='7102';el.dispatchEvent(new Event('change',{bubbles:true}))})()")?;
     wait(|v| v.world.state.seed == 7102 && v.slots.len() == 2)?;
     println!("Separate worlds restored");
+    hit_control(".manage")?;
+    hit_control(".shortlist")?;
+    hit_control(".remove")?;
+    hit_control(".confirm-remove")?;
+    wait(|v| v.slots == [7102])?;
+    hit_control(".library .strip button:nth-child(2)")?;
+    hit_control(".shelf input")?;
+    click("恢复所选")?;
+    wait(|v| v.slots.len() == 2 && v.world.state.seed == 7102)?;
+    println!("World creation confirmation, discard and recovery OK");
     click("门谱")?;
     sleep(Duration::from_millis(350));
     let (tx, rx) = std::sync::mpsc::channel();
@@ -547,6 +575,15 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     call("pause")?;
     wait(|v| !v.paused)?;
     println!("Same seed, both switches, watches, guild, divine commands, isolated checkpoints and exact resume OK");
+    let h = app.clone();
+    app.run_on_main_thread(move || {
+        let mut v = snapshot(h.clone());
+        v.prefs.dwell = 6;
+        v.prefs.tour = true;
+        v.prefs.broadcast = true;
+        report(&h, change(&h, v, false))
+    })?;
+    wait(|v| v.prefs.tour && v.prefs.dwell == 6)?;
     let tick = snapshot(app.clone()).world.tick;
     click("收起面板")?;
     wait(|v| !v.panel_open)?;
@@ -561,6 +598,35 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         return Err("background simulation stalled".into());
     }
     println!("Background clock OK");
+    let before = snapshot(app.clone());
+    let (tx, rx) = std::sync::mpsc::channel();
+    mountain.eval_with_callback("document.querySelector('.tour-label')?.textContent+'|'+document.querySelector('.bulletin p')?.textContent",move|s|{let _=tx.send(s);})?;
+    let headline = rx.recv_timeout(Duration::from_secs(2))?;
+    println!("On air {headline}");
+    if headline.contains("undefined")
+        || before
+            .air
+            .site(&before.world, before.desktop_area)
+            .is_none()
+    {
+        return Err("No desktop broadcast or closeup".into());
+    }
+    sleep(Duration::from_secs(11));
+    let after = snapshot(app.clone());
+    if before.area != after.area || before.desktop_area == after.desktop_area {
+        return Err("Tour failed or moved panel".into());
+    }
+    println!("Passive tour, local focus, live bulletin and independent camera OK");
+    let destination = after.air.story.as_ref().ok_or("No story to visit")?.region;
+    call("interact")?;
+    wait(|v| v.interactive)?;
+    sleep(Duration::from_millis(400));
+    desk(".visit-news")?;
+    wait(|v| !v.prefs.tour)?;
+    if snapshot(app.clone()).desktop_area != destination {
+        return Err("News opened wrong region".into());
+    }
+    println!("Jump from bulletin OK");
     Ok(())
 }
 pub fn start(app: AppHandle) {

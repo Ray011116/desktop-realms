@@ -27,7 +27,7 @@ pub fn save(db: &Connection, p: &Preferences) -> Result<(), String> {
 }
 pub fn slots(db: &Connection) -> Result<Vec<u32>, String> {
     let mut q = db
-        .prepare("SELECT seed FROM soil ORDER BY rowid DESC")
+        .prepare("SELECT seed FROM soil WHERE seed NOT IN (SELECT seed FROM discarded) ORDER BY rowid DESC")
         .map_err(|e| e.to_string())?;
     let list = q
         .query_map([], |r| r.get(0))
@@ -38,7 +38,11 @@ pub fn slots(db: &Connection) -> Result<Vec<u32>, String> {
 }
 pub fn load_seed(db: &Connection, seed: u32) -> Result<Save, String> {
     let data: String = db
-        .query_row("SELECT json FROM soil WHERE seed=?1", [seed], |r| r.get(0))
+        .query_row(
+            "SELECT json FROM soil WHERE seed=?1 AND seed NOT IN (SELECT seed FROM discarded)",
+            [seed],
+            |r| r.get(0),
+        )
         .map_err(|e| e.to_string())?;
     decode(&data, seed)
 }
@@ -83,6 +87,7 @@ pub fn resume(
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS worlds(id TEXT PRIMARY KEY,json TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS soil(seed INTEGER PRIMARY KEY,json TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS discarded(seed INTEGER PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS checkpoints(id INTEGER PRIMARY KEY AUTOINCREMENT,seed INTEGER NOT NULL,tick INTEGER NOT NULL,label TEXT NOT NULL,json TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS current_soil(id INTEGER PRIMARY KEY,seed INTEGER NOT NULL);",
     )?;
