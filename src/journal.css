@@ -1,6 +1,35 @@
 .journal {
   font-size: 13px;
 }
+.timeControls,
+.rates {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.rates {
+  gap: 4px;
+}
+.rates button,
+.journalBar select {
+  font-size: 12px;
+  padding: 3px 7px;
+  border-radius: 4px;
+}
+.journalBar select {
+  margin-left: 7px;
+}
+.entries time {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 740px) {
+  .timeControls > small {
+    display: none;
+  }
+  .journalBar small {
+    display: none;
+  }
+}
 .journalBar,
 .personal {
   display: flex;

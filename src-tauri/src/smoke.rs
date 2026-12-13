@@ -82,6 +82,16 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("follow failed {status}").into());
     }
     println!("Follow + journal OK");
+    click("10 倍")?;
+    wait(|v| v.speed == 10)?;
+    let before = snapshot(app.clone()).world.tick;
+    sleep(Duration::from_millis(1900));
+    if snapshot(app.clone()).world.tick < before + 6 {
+        return Err("speed change failed".into());
+    }
+    click("1 倍")?;
+    wait(|v| v.speed == 1)?;
+    println!("World speed OK");
     click("灵田")?;
     sleep(Duration::from_millis(240));
     click("定在桌面")?;

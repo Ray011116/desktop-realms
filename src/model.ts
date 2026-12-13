@@ -43,6 +43,8 @@ export interface View {
   hidden: boolean;
   paused: boolean;
   panelOpen: boolean;
+  speed: number;
+  away?: [number, number] | null;
   revision: number;
   layout: {
     screens: { id: string; width: number; height: number; primary: boolean }[];

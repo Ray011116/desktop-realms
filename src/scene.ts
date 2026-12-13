@@ -222,7 +222,7 @@ export async function createScene(
     hits = scene.draw(
       t,
       state.world,
-      Math.min(1, (now - tickStart) / 1000),
+      Math.min(1, ((now - tickStart) * state.speed) / 1000),
       camera,
     );
     renderer.render(scene.stage);

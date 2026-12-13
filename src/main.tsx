@@ -3,11 +3,11 @@ import { createRoot } from "react-dom/client";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
+import "./style.css";
 import { Landscape, Navigation } from "./Landscape";
 import { Journal } from "./Journal";
 import { home, locate, type Camera } from "./camera";
 import { type View, type Preferences } from "./model";
-import "./style.css";
 
 const native = isTauri();
 const overlay = native
@@ -27,6 +27,7 @@ const preview: View = {
   hidden: false,
   paused: false,
   panelOpen: true,
+  speed: 1,
   revision: 0,
   layout: {
     screens: [],
@@ -223,18 +224,34 @@ function App() {
           <div className="observe">
             <div className="observeHead">
               <h2>{selected ? "跟随 · " + selected.name : "青岚山"}</h2>
-              {selected ? (
-                <button
-                  className="text"
-                  onClick={() =>
-                    setCamera(locate(current.center, current.zoom))
-                  }
-                >
-                  停止跟随
-                </button>
-              ) : (
-                <small>拖动山景或按 ← → 游览，点弟子跟随</small>
-              )}
+              <div className="timeControls">
+                {selected ? (
+                  <button
+                    className="text"
+                    onClick={() =>
+                      setCamera(locate(current.center, current.zoom))
+                    }
+                  >
+                    停止跟随
+                  </button>
+                ) : (
+                  <small>拖动山景或按 ← → 游览，点弟子跟随</small>
+                )}
+                {native && (
+                  <div className="rates" aria-label="世界速度">
+                    <small>流速</small>
+                    {[1, 5, 10].map((s, i) => (
+                      <button
+                        key={s}
+                        aria-pressed={view.speed === s}
+                        onClick={() => act(["normal", "fast", "rapid"][i])}
+                      >
+                        {s} 倍
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
             <div className="members">
               {disciples.map((d, i) => (
@@ -269,6 +286,7 @@ function App() {
               <Journal
                 key={camera.track ?? "all"}
                 world={view.world}
+                away={view.away}
                 person={camera.track}
                 visit={(x) => setCamera(locate(x))}
               />

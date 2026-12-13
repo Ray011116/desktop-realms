@@ -13,6 +13,7 @@ const example: View = {
   hidden: false,
   paused: false,
   panelOpen: true,
+  speed: 1,
   revision: 0,
   layout: {
     screens: [],

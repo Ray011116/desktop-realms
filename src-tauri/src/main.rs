@@ -28,6 +28,8 @@ struct View {
     hidden: bool,
     paused: bool,
     panel_open: bool,
+    speed: u64,
+    away: Option<(u64, u64)>,
     revision: u64,
 }
 struct State {
@@ -44,7 +46,13 @@ fn snapshot(app: AppHandle) -> View {
 // These changes run on the window event loop. Never hold the state lock across a window call.
 fn change(app: &AppHandle, mut next: View, force: bool) -> Result<(), String> {
     let old = snapshot(app.clone());
-    next.layout = desktop::measure(app, &next.prefs)?;
+    if force
+        || old.prefs != next.prefs
+        || next.world.tick == old.world.tick
+        || next.world.tick.is_multiple_of(next.speed)
+    {
+        next.layout = desktop::measure(app, &next.prefs)?;
+    }
     if next == old && !force {
         return Ok(());
     }
@@ -96,6 +104,11 @@ fn panel(app: &AppHandle, open: bool) -> Result<(), String> {
         return Ok(());
     };
     let mut v = snapshot(app.clone());
+    if !open && v.panel_open {
+        v.away = Some((v.world.tick, v.world.tick));
+    } else if open && !v.panel_open {
+        v.away = v.away.map(|(from, _)| (from, v.world.tick));
+    }
     v.panel_open = open;
     if open {
         if w.current_monitor().ok().flatten().is_none() {
@@ -144,10 +157,14 @@ fn action(app: &AppHandle, id: &str) -> Result<(), String> {
         "close" => return panel(app, false),
         "toggle" => v.hidden = !v.hidden,
         "pause" => v.paused = !v.paused,
+        "normal" => v.speed = 1,
+        "fast" => v.speed = 5,
+        "rapid" => v.speed = 10,
         "power" => v.prefs.low_power = !v.prefs.low_power,
         "reset" => {
             v.hidden = false;
             v.paused = false;
+            v.speed = 1;
             v.prefs = Preferences::default();
             if let Some(w) = app.get_webview_window("panel") {
                 w.center().map_err(|e| e.to_string())?;
@@ -253,6 +270,8 @@ fn main() {
                 hidden: false,
                 paused: false,
                 panel_open: true,
+                speed: 1,
+                away: None,
                 revision: 0,
             };
             app.manage(Mutex::new(State {
@@ -272,7 +291,16 @@ fn main() {
             smoke::start(a.clone());
             let handle = a.clone();
             std::thread::spawn(move || loop {
-                std::thread::sleep(Duration::from_secs(1));
+                let delay = {
+                    let state = handle.state::<Shared>();
+                    let guard = state.lock().unwrap();
+                    if guard.view.paused {
+                        1000
+                    } else {
+                        1000 / guard.view.speed
+                    }
+                };
+                std::thread::sleep(Duration::from_millis(delay));
                 let h = handle.clone();
                 if handle
                     .run_on_main_thread(move || {

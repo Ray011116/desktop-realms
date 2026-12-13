@@ -1,25 +1,32 @@
 import React, { useState } from "react";
 import type { View, Entry } from "./model";
 import { places } from "./camera";
+import { journalEntries, nearestSite } from "./history";
 import "./journal.css";
 
 export function Journal({
   world,
   person,
   visit,
+  away,
 }: {
   world: NonNullable<View["world"]>;
   person: number | null;
   visit: (x: number) => void;
+  away: View["away"];
 }) {
-  const [mode, setMode] = useState<"recent" | "milestones">("recent");
+  const [mode, setMode] = useState<"recent" | "milestones" | "away">("recent");
+  const [location, setLocation] = useState("");
   const { disciples, water, herbs, pills, events, milestones } = world.state;
   const d = person === null ? undefined : disciples[person];
-  const shown = (
-    mode === "recent"
-      ? [...milestones, ...events].sort((a, b) => b.tick - a.tick)
-      : milestones
-  ).filter((e) => person === null || e.who === person);
+  const shown = journalEntries(
+    events,
+    milestones,
+    person,
+    location,
+    mode,
+    away,
+  );
   return (
     <section className="journal">
       {d ? (
@@ -60,35 +67,53 @@ export function Journal({
         >
           修炼纪要
         </button>
-        <small>点记录回到事发地</small>
+        {away && away[1] > away[0] && (
+          <button
+            aria-pressed={mode === "away"}
+            title="只看上次收起面板至重开之间仍保留的记录"
+            onClick={() => setMode("away")}
+          >
+            离开期间
+          </button>
+        )}
+        <select
+          aria-label="记录地点"
+          value={location}
+          onChange={(e) => setLocation(e.target.value)}
+        >
+          <option value="">全部地点</option>
+          {places.map((p) => (
+            <option key={p.x}>{p.name}</option>
+          ))}
+        </select>
+        <small>点记录定位 · 近 60 条日常</small>
       </div>
-      <div className="entries" key={mode} tabIndex={0} aria-label="行动记录">
+      <div
+        className="entries"
+        key={mode + location}
+        tabIndex={0}
+        aria-label="行动记录"
+      >
         {shown.length === 0 ? (
           <small className="empty">
-            {mode === "recent"
-              ? "静候第一桩山中事。"
-              : "尚无人进阶，修为积满一百即可晋层。"}
+            {mode === "away" || location
+              ? "这里暂无符合条件的记录。"
+              : mode === "recent"
+                ? "静候第一桩山中事。"
+                : "尚无人进阶，修为积满一百即可晋层。"}
           </small>
         ) : (
           shown.map((e: Entry) => {
             const age = Math.max(0, world.tick - e.tick);
-            const site = places.reduce((a, b) =>
-              Math.abs(a.x - e.site) < Math.abs(b.x - e.site) ? a : b,
-            );
+            const site = nearestSite(e.site);
             return (
               <button
                 key={e.tick + "-" + e.who + "-" + e.milestone}
                 onClick={() => visit(site.x)}
                 className={e.milestone ? "milestone" : ""}
               >
-                <time>
-                  {age < 2
-                    ? "刚刚"
-                    : age < 60
-                      ? age + " 秒前"
-                      : age < 3600
-                        ? Math.floor(age / 60) + " 分前"
-                        : Math.floor(age / 3600) + " 时前"}
+                <time title={"第 " + e.tick + " 步 · 常速每秒一步"}>
+                  {age < 2 ? "刚刚" : age + " 步前"}
                 </time>
                 <span>{disciples[e.who].name}</span>
                 <span>{e.text}</span>
