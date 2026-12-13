@@ -109,6 +109,7 @@ export interface View {
         life?: Life;
         name: string;
         x: number;
+        origin?: number | null;
         target: number;
         task: string;
         level: number;

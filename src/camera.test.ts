@@ -1,6 +1,22 @@
 import { describe, it, expect } from "vitest";
-import { cameraOffset, home, locate, pan, wheel } from "./camera";
+import { cameraOffset, home, locate, pan, wheel, flightHeight } from "./camera";
 describe("青岚山取景", () => {
+  it("金丹和元婴起落有过渡，三种倍率跟随均能看见头顶", () => {
+    expect(flightHeight(0, 60, 60)).toBe(0);
+    for (const stage of [1, 2]) {
+      expect(flightHeight(stage, 0, 60)).toBe(0);
+      expect(flightHeight(stage, 60, 0)).toBe(0);
+      const lift = flightHeight(stage, 60, 60);
+      expect(lift).toBeGreaterThan(flightHeight(stage, 12, 60));
+      for (const ground of [82, 95, 112])
+        for (const zoom of [1, 2, 3]) {
+          const offset = cameraOffset(610, 320, zoom, ground, lift);
+          const feet = (ground - lift) * zoom + offset.y;
+          expect(feet - 30 * zoom).toBeGreaterThan(0);
+          expect(feet).toBeLessThan(125);
+        }
+    }
+  });
   it("任意缩放和宽度都将指定世界坐标投到窗口中心", () => {
     for (const w of [301, 640, 1531])
       for (const z of [1, 2, 3])

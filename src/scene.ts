@@ -4,7 +4,7 @@ import "pixi.js/unsafe-eval";
 import { robes } from "./model";
 import { landscape, paper, path } from "./paint";
 import { frameRate, night, sceneWidth, type View } from "./model";
-import { type Camera, type Focus, cameraOffset } from "./camera";
+import { type Camera, type Focus, cameraOffset, flightHeight } from "./camera";
 
 export function disciple(look: number, step: number) {
   const { canvas, box, oval } = paper(21, 24);
@@ -84,6 +84,7 @@ function stageFor(
     camera: Camera,
   ) {
     let focus = camera.center;
+    let focusLift = 0;
     const hits: Focus[] = [];
     ctx.clearRect(0, 0, width, 132);
     for (let j = 0; j < width / 135; j++) {
@@ -109,7 +110,7 @@ function stageFor(
       const f = (i * 4 + t * 5) % 32;
       box(
         chimney + 9 + f * 0.32 + Math.sin(f / 5) * 2,
-        path(chimney) - 23 - f,
+        path(chimney) - 26 - ((lots?.[4].tier ?? 1) - 1) * 16 - f,
         3 + f * 0.24,
         2,
         "#ffffff66",
@@ -181,37 +182,95 @@ function stageFor(
         line(center + x - 6, top + 11, center + x + 3, top + 11, "#fff5a5", 2);
         line(center + x + 3, top + 11, center + x - 4, top + 25, "#fff5a5", 2);
       }
-      const f = walking ? Math.round(1 + Math.cos(t * 9 + i)) : 0;
+      const stageLevel = d?.life?.stage ?? 0;
+      const lift = d
+        ? Math.round(
+            flightHeight(
+              stageLevel,
+              d.origin == null ? 28 : Math.abs(x - d.origin),
+              Math.abs(d.target - x),
+            ),
+          )
+        : 0;
+      const f = walking && lift < 3 ? Math.round(1 + Math.cos(t * 9 + i)) : 0;
       frames.forEach((p, j) => (p.visible = j === f));
       const actor = frames[f];
       actor.scale.x = (d ? dx : Math.cos(phase)) >= 0 ? 1 : -1;
       const seated = d && !walking && (d.task === "打坐" || d.task === "闭关");
+      const foot = path(x) + (seated ? -6 : 2) - lift;
+      const tint =
+        stageLevel === 2 ? "#e9b8ff" : stageLevel === 1 ? "#ffe078" : "#93fff1";
       if (d?.founded || (!walking && d?.task === "闭关")) {
         for (let j = 0; j < 6; j++)
           box(
             center + x + Math.sin(j * 3 + t) * 9,
-            path(x) - ((j * 7 + t * 9) % 24),
+            foot - ((j * 7 + t * 9) % 24),
             1,
             2,
-            d.founded ? "#ffca52" : "#9dfbf7",
+            tint,
           );
       }
       actor.scale.y = seated ? 0.8 : 1;
-      actor.position.set(center + x, path(x) + (seated ? -6 : 2));
+      actor.position.set(center + x, foot);
       hits.push({ x, y: actor.y - 11 });
-      if (d?.life?.stage) {
-        const tint = d.life.stage === 1 ? "#ffe07f" : "#f5c4ff";
-        oval(center + x, path(x) - 24, 3, 1, tint);
-        box(center + x - 3, path(x) - 24, 7, 1, ink);
+      if (stageLevel) {
+        const cx = center + x,
+          dir = dx < 0 ? -1 : 1;
+        // Aura and slipstream stay in world coordinates, behind the character.
+        const radius = stageLevel === 2 ? 13 : 10;
+        for (let j = 0; j < 48; j++) {
+          let a = (j * Math.PI) / 24;
+          box(
+            cx + Math.cos(a) * radius,
+            foot - 13 + Math.sin(a) * radius,
+            1,
+            1,
+            j % 6 === 0 ? "#fffbe3" : tint + "b0",
+          );
+        }
+        if (lift >= 3) {
+          oval(cx, path(x), 8, 1, "#20263260");
+          for (let j = 0; j < 3; j++) {
+            const length = 12 + Math.round(4 * Math.cos(5 * t + j)) + j * 6;
+            line(
+              cx - dir * 7,
+              foot - j * 3,
+              cx - dir * length,
+              foot - j * 2 + 2,
+              tint + "bb",
+            );
+          }
+          if (stageLevel === 1) {
+            line(cx - 13 * dir, foot + 2, cx + 13 * dir, foot, ink, 2);
+            line(cx - 9 * dir, foot + 1, cx + 15 * dir, foot - 1, "#fffbe3");
+            box(cx - 8 * dir, foot - 1, 2, 6, tint);
+          } else {
+            for (let k = -2; k <= 2; k++)
+              oval(
+                cx + k * 5,
+                foot + 1,
+                5,
+                3 - Math.abs(k),
+                k % 2 ? tint : "#fff7fc",
+              );
+          }
+        }
       }
       if (camera.track === i) {
         focus = x;
+        focusLift = lift;
         const y = actor.y - 29;
         for (let j = 0; j < 4; j++)
           box(center + x - 3 + j, y + j, 7 - j * 2, 1, "#f8ce57");
       }
     });
-    const offset = cameraOffset(viewport, focus, camera.zoom, path(focus));
+    const offset = cameraOffset(
+      viewport,
+      focus,
+      camera.zoom,
+      path(focus),
+      focusLift,
+    );
     stage.scale.set(camera.zoom);
     stage.position.set(offset.x - center * camera.zoom, offset.y);
     return hits.map((p) => ({
@@ -268,7 +327,7 @@ export async function createScene(
         texture: true,
         textureSource: true,
       });
-      renderer.resize(width, 132);
+      if (canvas.width !== width) renderer.resize(width, 132);
       scene = stageFor(width, dark, overlay, state.world);
       key = next;
     }

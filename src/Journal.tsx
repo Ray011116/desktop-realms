@@ -110,8 +110,12 @@ export function Journal({
             {mode === "away" || location
               ? "这里暂无符合条件的记录。"
               : mode === "recent"
-                ? "静候第一桩山中事。"
-                : "尚无人进阶，修为积满一百即可晋层。"}
+                ? d
+                  ? "近期没有此人的行迹，完成行动后会在这里记录。"
+                  : "静候第一桩山中事。"
+                : d
+                  ? "近期没有此人的修炼纪要。进阶、渡劫或拜师时会留下记录。"
+                  : "近期尚无修炼纪要。"}
           </small>
         ) : (
           shown.map((e: Entry, index) => {
@@ -119,7 +123,7 @@ export function Journal({
             const site = nearestSite(e.site, sites);
             return (
               <button
-                key={e.tick + "-" + e.who + "-" + index}
+                key={[e.tick, e.uid, e.who, index].join("-")}
                 onClick={() => visit(site.x)}
                 className={e.milestone ? "milestone" : ""}
               >

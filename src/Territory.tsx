@@ -5,10 +5,10 @@ import { home, locate, type Camera } from "./camera";
 import "./territory.css";
 
 type Props = { v: View; command: Command };
-function Roles({ v, command }: Props) {
-  const land = v.world!.state.land!;
+export function Roles({ v, command }: Props) {
   return (
-    <div className="tools">
+    <div className="tools roles" role="group" aria-label="切换身份">
+      <b>身份</b>
       {["观察", "掌门", "天道"].map((role) => (
         <button
           key={role}
@@ -18,6 +18,18 @@ function Roles({ v, command }: Props) {
           {role}
         </button>
       ))}
+    </div>
+  );
+}
+
+export function Orders({ v, command }: Props) {
+  const land = v.world!.state.land!;
+  if (v.role === "观察") return null;
+  return (
+    <div className="tools orders">
+      <b>
+        {land.name} · {v.role === "掌门" ? land.policy : "天道"}
+      </b>
       {v.role === "掌门" &&
         ((v.region ?? 0) < 2 ? (
           <>
@@ -123,12 +135,6 @@ export function Atlas({ v, command }: Props) {
             </small>
           </button>
         ))}
-      </div>
-      <div className="strip">
-        <b>
-          {land.name} · {land.policy}
-        </b>
-        <Roles v={v} command={command} />
       </div>
       <small>
         {v.role === "观察"
@@ -316,7 +322,7 @@ export function Floating({
               {camera.zoom}×
             </button>
             <button aria-pressed={tools} onClick={() => setTools(!tools)}>
-              {v.role} · 操作
+              身份 · {v.role} / 操作
             </button>
             <button onClick={() => act("pause")}>
               {v.paused ? "继续" : "暂停"}
@@ -332,6 +338,7 @@ export function Floating({
             ) : tools ? (
               <>
                 <Roles v={v} command={command} />
+                <Orders v={v} command={command} />
                 <small>{v.notices?.[0]?.text || "切换身份后可在此操作"}</small>
               </>
             ) : (
@@ -386,6 +393,12 @@ export function Floating({
         </div>
       )}
       <div className="ridge">
+        {land && (
+          <div className="plaque" aria-label="桌面当前区域">
+            <span>{land.kind}</span>
+            {land.name}
+          </div>
+        )}
         <Landscape
           overlay
           view={v}

@@ -41,6 +41,19 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         let a = app.clone();
         app.run_on_main_thread(move || report(&a, action(&a, id)))
     };
+    // In-memory test profile only. A foreground fullscreen app otherwise
+    // legitimately hides the toolbar before the native hit test can run.
+    let show_test_ridge = || -> Result<(), String> {
+        let h = app.clone();
+        app.run_on_main_thread(move || {
+            let mut v = snapshot(h.clone());
+            v.prefs.hide_fullscreen = false;
+            report(&h, change(&h, v, false));
+        })
+        .map_err(|e| e.to_string())?;
+        wait(|v| !v.prefs.hide_fullscreen && !v.layout.fullscreen)
+    };
+    show_test_ridge()?;
     for w in [&panel, &mountain] {
         let mut result = String::new();
         for _ in 0..30 {
@@ -92,6 +105,75 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     click("1 倍")?;
     wait(|v| v.speed == 1)?;
     println!("World speed OK");
+    // Compare what WebView2 actually displays, not just the shared Rust state.
+    let h = app.clone();
+    app.run_on_main_thread(move || {
+        let mut v = snapshot(h.clone());
+        for _ in 0..8000 {
+            v.world.advance();
+        }
+        report(&h, change(&h, v, false))
+    })?;
+    wait(|v| v.world.tick >= 8000)?;
+
+    sleep(Duration::from_millis(300));
+    for (speed, region) in [(5, 2), (10, 4)] {
+        click(&format!("{speed} 倍"))?;
+        panel.eval(format!("(()=>{{let el=document.querySelector('.zonebar select'); el.value='{region}'; el.dispatchEvent(new Event('change',{{bubbles:true}}))}})()"))?;
+        sleep(Duration::from_millis(350));
+        for w in [&panel, &mountain] {
+            w.eval(r#"(()=>{
+                let c=document.querySelector('canvas');
+                let sample=()=>c.dataset.region+'/'+c.dataset.events;
+                window.samples=[sample()];
+                window.watch=new MutationObserver(()=>window.samples.push(sample()));
+                window.watch.observe(c,{attributes:true,attributeFilter:['data-region','data-events']});
+            })()"#)?;
+        }
+        sleep(Duration::from_millis(1200));
+        let mut good = true;
+        for (w, expect) in [
+            (&panel, format!("{region}/60")),
+            (&mountain, "0/0".to_string()),
+        ] {
+            let (tx, rx) = std::sync::mpsc::channel();
+            w.eval_with_callback(
+                "(()=>{window.watch.disconnect();return [...new Set(window.samples)].join(',')})()",
+                move |s| {
+                    let _ = tx.send(s);
+                },
+            )?;
+            let seen = rx.recv_timeout(Duration::from_secs(2))?;
+            println!("{speed}x {} region/events: {seen}", w.label());
+            good &= seen == format!("\"{expect}\"");
+        }
+        if !good {
+            return Err("scene crossed window boundary".into());
+        }
+        panel.eval("document.querySelector('.members button').click()")?;
+        sleep(Duration::from_millis(220));
+        for mode in ["个人行迹", "修炼纪要"] {
+            click(mode)?;
+            sleep(Duration::from_millis(200));
+            let (tx, rx) = std::sync::mpsc::channel();
+            panel.eval_with_callback(
+                "document.querySelectorAll('.journal .entries button').length",
+                move |s| {
+                    let _ = tx.send(s);
+                },
+            )?;
+            let rows = rx.recv_timeout(Duration::from_secs(2))?;
+            println!("{speed}x {mode}: {rows}");
+            if rows.parse::<u32>()? == 0 {
+                return Err("journal missing".into());
+            }
+        }
+    }
+    click("1 倍")?;
+    wait(|v| v.speed == 1)?;
+    panel.eval("(()=>{let el=document.querySelector('.zonebar select');el.value='0';el.dispatchEvent(new Event('change',{bubbles:true}))})()")?;
+    wait(|v| v.area == 0)?;
+    sleep(Duration::from_millis(200));
     click("灵田")?;
     sleep(Duration::from_millis(240));
     click("定在桌面")?;
@@ -114,7 +196,12 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         )
     };
     if hit != mountain.hwnd()?.0 {
-        return Err("toolbar did not receive Windows hit-test".into());
+        return Err(format!(
+            "toolbar did not receive Windows hit-test at {pos:?}, visible={} layout={:?}",
+            mountain.is_visible()?,
+            snapshot(app.clone()).layout
+        )
+        .into());
     }
     println!("Windows hit-test reached overlay");
     let desk =
@@ -198,7 +285,11 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             let _ = tx.send(s);
         },
     )?;
-    if rx.recv_timeout(Duration::from_secs(2))? != "5" {
+    if rx.recv_timeout(Duration::from_secs(2))?
+        != snapshot(app.clone()).world.state.regions[0]
+            .count()
+            .to_string()
+    {
         return Err("lineage failed".into());
     }
     click("桌面设置")?;
@@ -230,6 +321,7 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     }
     call("reset")?;
     wait(|v| v.panel_open && !v.paused && !v.hidden && !v.prefs.low_power)?;
+    show_test_ridge()?;
     println!("Pause, hide, tray registration, panel restore OK");
     sleep(Duration::from_millis(1200));
     let panel = app.get_webview_window("panel").ok_or("panel missing")?;
@@ -284,6 +376,7 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }
         call("reset")?;
         wait(|v| v.prefs.monitor.is_empty())?;
+        show_test_ridge()?;
     }
     click("始终置顶")?;
     wait(|v| !v.prefs.on_top)?;

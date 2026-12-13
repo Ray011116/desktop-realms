@@ -59,6 +59,8 @@ export function Landscape({
   return (
     <>
       <canvas
+        data-region={view.region}
+        data-events={view.world?.state.events.length}
         ref={canvas}
         aria-label={
           overlay

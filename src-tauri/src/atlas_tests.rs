@@ -57,6 +57,11 @@ fn policy_costs_and_weather() {
     r.govern(1, "造物").unwrap();
     r.govern(1, "招徒").unwrap();
     assert_eq!(r.count(), 6);
+    let state = serde_json::to_value(&*r).unwrap();
+    let entry = &state["milestones"][0];
+    assert_eq!(entry["uid"], state["disciples"][5]["life"]["uid"]);
+    assert_eq!(entry["who"], 5);
+    assert!(entry["text"].as_str().unwrap().contains("拜"));
     assert!(r.govern(1, "招徒").is_err());
     r.govern(1, "造境").unwrap();
     assert_eq!(r.land.sites.len(), 7);
@@ -164,5 +169,18 @@ fn smoke_fixture() {
         role: "观察".into(),
         slots: vec![7102],
     };
-    std::fs::write(path, serde_json::to_vec(&project(&v, false)).unwrap()).unwrap()
+    std::fs::write(&path, serde_json::to_vec(&project(&v, false)).unwrap()).unwrap();
+    let regions = (0..v.world.state.regions.len())
+        .map(|area| {
+            let mut sample = v.clone();
+            sample.desktop_area = area;
+            sample.area = area;
+            serde_json::to_value(project(&sample, false)).unwrap()
+        })
+        .collect::<Vec<_>>();
+    std::fs::write(
+        std::path::Path::new(&path).with_extension("regions.json"),
+        serde_json::to_vec(&regions).unwrap(),
+    )
+    .unwrap()
 }

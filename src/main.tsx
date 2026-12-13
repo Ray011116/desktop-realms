@@ -2,11 +2,10 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { listen } from "@tauri-apps/api/event";
 import "./style.css";
 import { Landscape, Navigation } from "./Landscape";
 import { Journal } from "./Journal";
-import { Atlas, Floating, Legacy } from "./Territory";
+import { Atlas, Floating, Legacy, Roles, Orders } from "./Territory";
 import { robes, type Command } from "./model";
 import { home, locate, type Camera } from "./camera";
 import { type View, type Preferences } from "./model";
@@ -48,10 +47,13 @@ function App() {
   useEffect(() => {
     if (!native) return;
     const sync = (v: View) =>
-      setView((last) => (!last || v.revision >= last.revision ? v : last));
+      setView((last) => (!last || v.revision > last.revision ? v : last));
     const start = async () => {
-      await listen<View>("scene", (event) => sync(event.payload));
-      await listen<string>("scene-error", (e) => setError(e.payload));
+      // Global listeners also receive the other window's projection, which
+      // may show another land and omit its journal in click-through mode.
+      const local = getCurrentWindow();
+      await local.listen<View>("scene", (event) => sync(event.payload));
+      await local.listen<string>("scene-error", (e) => setError(e.payload));
       sync(await invoke<View>("fetch"));
     };
     start().catch((e) => setError(String(e)));
@@ -192,6 +194,16 @@ function App() {
               {view.interactive ? "恢复穿透" : "桌面交互"}
             </button>
           </div>
+        </div>
+      )}
+      {land && !settings && (
+        <div className="identity">
+          <Roles v={view} command={command} />
+          {view.role === "观察" ? (
+            <small>静观演化 · 掌门可管理本宗与分峰，天道可干预各地</small>
+          ) : (
+            <Orders v={view} command={command} />
+          )}
         </div>
       )}
       {settings ? (

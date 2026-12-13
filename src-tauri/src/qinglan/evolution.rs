@@ -77,6 +77,7 @@ impl Qinglan {
             d.life.duty = duties[i];
             d.name = person(seed, uid);
             d.x = r.land.coord(0) + i as i32 * 5;
+            d.origin = Some(d.x);
             d.target = d.task.at(&r.land);
         }
         r
@@ -133,6 +134,12 @@ impl Qinglan {
         d.target = self.land.coord(3);
         d.reason = format!("刚拜{}为师，到经阁领一卷心法。", m.name);
         d
+    }
+    fn enroll(&mut self, tick: u64, d: Disciple) {
+        let record = format!("拜{}为师，入门研习心法。", d.life.master);
+        let index = self.disciples.len();
+        self.disciples.push(d);
+        self.mark(tick, index, self.land.coord(0), record);
     }
     fn succession(&mut self, index: usize, tick: u64) {
         let source = self.disciples[index].clone();
@@ -232,7 +239,7 @@ impl Qinglan {
                     self.land.coord(3),
                     format!("收{}入门，赠两枚丹药。", d.name),
                 );
-                self.disciples.push(d)
+                self.enroll(tick, d)
             }
             self.land.renown = (self.land.renown
                 + if self.herbs > 0 || self.pills >= 2 {
@@ -373,6 +380,7 @@ impl Qinglan {
         let d = &mut self.disciples[i];
         d.life.away = false;
         d.x = self.land.coord(0);
+        d.origin = Some(d.x);
         self.herbs = self.herbs.saturating_add(gift).min(9);
         self.land.ties = (self.land.ties + 2).min(100);
         self.mark(
@@ -452,7 +460,7 @@ impl Qinglan {
                 self.pills -= 2;
                 let msg = format!("掌门招纳{}，拜{}为师。", d.name, d.life.master);
                 self.mark(tick, mentor, self.land.coord(0), msg.clone());
-                self.disciples.push(d);
+                self.enroll(tick, d);
                 msg
             }
             "造境" => {

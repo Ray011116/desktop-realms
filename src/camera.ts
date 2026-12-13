@@ -23,11 +23,30 @@ export function cameraOffset(
   center: number,
   zoom: number,
   ground = 108,
+  lift = 0,
 ) {
   return {
     x: Math.round(width / 2 - limit(center) * zoom),
-    y: zoom === 1 ? 0 : zoom === 2 ? -106 : Math.round(116 - ground * zoom),
+    y:
+      zoom === 1
+        ? 0
+        : Math.round(
+            Math.max(
+              zoom === 2 ? -106 : 116 - ground * zoom,
+              112 - (ground - lift) * zoom,
+            ),
+          ),
   };
+}
+export function flightHeight(
+  stage: number,
+  distance: number,
+  remaining: number,
+) {
+  if (stage < 1) return 0;
+  const peak = stage === 1 ? 16 : 28;
+  const f = Math.min(1, Math.max(0, Math.min(distance, remaining)) / 28);
+  return peak * f * f * (3 - 2 * f);
 }
 export function wheel(
   e: Pick<WheelEvent, "deltaX" | "deltaY" | "shiftKey" | "deltaMode">,

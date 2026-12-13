@@ -58,6 +58,8 @@ pub struct Disciple {
     life: evolution::Life,
     name: String,
     x: i32,
+    #[serde(default)]
+    origin: Option<i32>,
     target: i32,
     task: Task,
     left: u8,
@@ -98,6 +100,7 @@ impl Disciple {
             life: Default::default(),
             name: name.into(),
             x,
+            origin: Some(x),
             target: task.destination(),
             task,
             left: 6,
@@ -121,6 +124,7 @@ impl Disciple {
     fn set(&mut self, task: Task, index: usize, reason: &str, land: &Land) {
         self.reason = reason.into();
         self.task = task;
+        self.origin = Some(self.x);
         self.target = task.at(land) + index as i32 * 4 - 8;
         self.left = if task == Task::闭关 {
             24
@@ -309,7 +313,7 @@ impl Rules for Qinglan {
                     text,
                     milestone,
                 });
-                entries.truncate(60);
+                entries.truncate(if milestone { 90 } else { 60 });
             };
             log(
                 result.into(),

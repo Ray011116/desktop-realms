@@ -28,8 +28,70 @@
   pointer-events: auto;
 }
 .ridge {
+  position: relative;
   flex: 1;
   min-height: 0;
+}
+.plaque {
+  pointer-events: none;
+  user-select: none;
+  position: absolute;
+  left: 18px;
+  top: 9px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #ffeab5;
+  background: #173c38f5;
+  border: 3px double #dab578;
+  outline: 2px solid #203836;
+  box-shadow: 0 4px 0 #132e30a6;
+  padding: 3px 8px 3px 5px;
+  font:
+    700 clamp(14px, 8vh, 18px)/1.15 SimSun,
+    serif;
+  letter-spacing: 0.14em;
+}
+.plaque span {
+  font:
+    12px/1.4 "Microsoft YaHei UI",
+    sans-serif;
+  letter-spacing: 0.05em;
+  padding: 1px 4px;
+  background: #ad422b;
+  border: 1px solid #ebb579;
+  color: #fff6d9;
+}
+.identity {
+  margin: 0 4.5% 4px;
+  display: flex;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 5px 9px;
+  background: #eeefe2;
+  border-block: 1px solid var(--line);
+  font-size: 13px;
+}
+.identity .tools button {
+  padding-block: 2px;
+}
+.identity b {
+  color: #885034;
+  margin-right: 3px;
+}
+.identity .orders {
+  flex-wrap: wrap;
+}
+@media (max-width: 730px) {
+  .identity small {
+    display: none;
+  }
+}
+@media (max-height: 800px) {
+  .panel .journal .entries {
+    max-height: clamp(82px, calc(76vh - 498px), 150px);
+  }
 }
 .active .ridge {
   cursor: grab;
