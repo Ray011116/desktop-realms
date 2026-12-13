@@ -8,6 +8,7 @@ mod atlas;
 mod atlas_tests;
 mod checkpoint;
 mod desktop;
+mod guild;
 mod qinglan;
 mod world;
 type Save = world::World<atlas::Realm>;
@@ -266,10 +267,7 @@ fn realm(
                 if v.slots.contains(&value) {
                     return Err("这个种子已经有存档，直接切换即可".into());
                 }
-                v.world = Save {
-                    state: atlas::Realm::generate(value, None),
-                    ..Save::default()
-                };
+                v.world = Save::new_campaign(value, v.world.state.fantasy());
             } else {
                 v.world = store::load_seed(&guard.db, value)?;
             }

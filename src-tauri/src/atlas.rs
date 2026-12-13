@@ -210,7 +210,10 @@ impl Realm {
                         .is_some_and(|s| s.land.owner == Some(i) && !s.land.dormant())
                 })
             })
-            && self.regions.iter().all(Qinglan::valid)
+            && self
+                .regions
+                .iter()
+                .all(|r| r.guild.is_some() == self.fantasy() && r.valid())
             && self.trips.iter().all(|j| {
                 j.source < self.regions.len()
                     && j.destination < self.regions.len()
@@ -302,8 +305,19 @@ impl Realm {
 }
 impl Rules for Realm {
     const ID: &'static str = "fangcun";
+    fn identity(&self) -> &'static str {
+        if self.fantasy() {
+            "starbridge"
+        } else {
+            Self::ID
+        }
+    }
     const VERSION: u32 = 3;
     fn advance(&mut self, tick: u64) {
+        if self.fantasy() {
+            self.advance_guilds(tick);
+            return;
+        }
         for region in &mut self.regions {
             region.advance(tick)
         }

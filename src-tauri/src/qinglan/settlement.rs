@@ -147,7 +147,7 @@ impl Qinglan {
 }
 
 impl Realm {
-    fn record(&mut self, tick: u64, i: usize, text: String) {
+    pub(super) fn record(&mut self, tick: u64, i: usize, text: String) {
         let r = &mut self.regions[i];
         r.public_record(tick, r.land.coord(0), text.clone());
         self.history.push_front(Notice {

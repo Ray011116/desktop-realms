@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 
 pub trait Rules {
     const ID: &'static str;
+    fn identity(&self) -> &'static str {
+        Self::ID
+    }
     const VERSION: u32;
     fn advance(&mut self, tick: u64);
 }
@@ -30,6 +33,6 @@ impl<R: Rules> World<R> {
         self.state.advance(self.tick);
     }
     pub fn compatible(&self) -> bool {
-        self.ruleset_id == R::ID && self.ruleset_version == R::VERSION
+        self.ruleset_id == self.state.identity() && self.ruleset_version == R::VERSION
     }
 }

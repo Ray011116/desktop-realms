@@ -3,6 +3,7 @@ use crate::world::Rules;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 pub mod accord;
+mod adventure;
 #[cfg(test)]
 mod balance;
 pub mod chronicle;
@@ -13,6 +14,12 @@ mod society;
 
 #[derive(Debug, PartialEq, Clone, Copy, Serialize, Deserialize)]
 enum Task {
+    集结,
+    出发,
+    归队,
+    休整,
+    练习,
+    采购,
     采药,
     送药,
     炼丹,
@@ -30,6 +37,11 @@ impl Task {
             return self.destination();
         }
         let i = match self {
+            Self::集结 | Self::归队 => 1,
+            Self::出发 => 5,
+            Self::休整 => 0,
+            Self::练习 => 3,
+            Self::采购 => 2,
             Self::小憩 => 0,
             Self::采药 | Self::浇田 => 1,
             Self::取水 => 2,
@@ -47,6 +59,9 @@ impl Task {
     }
     fn destination(self) -> i32 {
         match self {
+            Self::集结 | Self::出发 | Self::归队 | Self::休整 | Self::练习 | Self::采购 => {
+                320
+            }
             Self::采药 => 141,
             Self::送药 => 378,
             Self::炼丹 => 410,
@@ -143,6 +158,8 @@ impl Disciple {
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 pub struct Qinglan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guild: Option<crate::guild::Guild>,
     #[serde(default)]
     chief: u32,
     #[serde(default)]
@@ -264,6 +281,7 @@ impl Default for Qinglan {
         use Task::*;
         Self {
             land: Land::default(),
+            guild: None,
             chief: 0,
             bonds: vec![],
             next_id: 6,

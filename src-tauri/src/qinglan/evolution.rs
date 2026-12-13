@@ -79,6 +79,9 @@ impl Qinglan {
         self.offices(tick);
     }
     pub fn valid(&self) -> bool {
+        if let Some(g) = &self.guild {
+            return self.guild_valid(g);
+        }
         (if self.land.dormant() {
             self.disciples.is_empty()
         } else {
