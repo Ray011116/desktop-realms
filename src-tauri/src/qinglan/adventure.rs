@@ -168,6 +168,7 @@ impl Qinglan {
             return None;
         }
         let quest = QUESTS[g.quest].0;
+        let mission = g.quest;
         let before = g.members.clone();
         let pact = g.pacts;
         let affinity = match self.land.kind.as_str() {
@@ -311,10 +312,12 @@ impl Qinglan {
             }
         }
         self.fellowship(tick, &participants, success);
+        self.aftermath(tick, &participants, mission, success);
         if tick.is_multiple_of(240) {
             self.turn_year(tick)
         }
         self.aspirations();
+        let retry = self.retry(tick);
         let interests = std::array::from_fn(|i| self.disciples[i].life.wish.route);
         let drive =
             std::array::from_fn(|i| match self.disciples[i].life.wish.temperament.as_str() {
@@ -326,7 +329,7 @@ impl Qinglan {
         self.guild
             .as_mut()
             .unwrap()
-            .volunteer(tick / 20 + 1, &interests, &drive);
+            .volunteer(tick / 20 + 1, &interests, &drive, retry);
         self.dispatch(tick);
         Some((report, historic, siege))
     }
@@ -337,6 +340,7 @@ impl Qinglan {
                 continue;
             }
             let house = self.successor_house(i);
+            self.end_tale(self.disciples[i].life.uid, tick);
             let d = &self.disciples[i];
             let g = self.guild.as_mut().unwrap();
             let id = self.next_id;

@@ -218,6 +218,14 @@ export interface View {
   world?: {
     tick: number;
     state: {
+      tales?: {
+        uid: number;
+        actor: string;
+        topic: string;
+        start: number;
+        turns: [number, string][];
+        finished: boolean;
+      }[];
       danger?: number;
       quest?: number;
       guild?: Guild;

@@ -131,6 +131,11 @@ impl Qinglan {
             l.since = tick;
             l.era += 1;
             l.population = 0;
+            for tale in &mut self.tales {
+                if !tale.finished {
+                    tale.step(tick, "山门离散，余事无从得知。", true)
+                }
+            }
             l.renown = 0;
             self.disciples.clear();
             self.chief = 0;

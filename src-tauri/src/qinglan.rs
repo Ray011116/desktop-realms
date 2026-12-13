@@ -12,6 +12,7 @@ pub mod cultivation;
 mod evolution;
 mod settlement;
 mod society;
+mod tales;
 mod wish;
 
 #[derive(Debug, PartialEq, Clone, Copy, Serialize, Deserialize)]
@@ -162,6 +163,8 @@ impl Disciple {
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 pub struct Qinglan {
+    #[serde(default)]
+    tales: VecDeque<tales::Tale>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guild: Option<crate::guild::Guild>,
     #[serde(default)]
@@ -295,6 +298,7 @@ impl Default for Qinglan {
         use Task::*;
         Self {
             land: Land::default(),
+            tales: VecDeque::new(),
             guild: None,
             chief: 0,
             bonds: vec![],
@@ -405,6 +409,11 @@ impl Rules for Qinglan {
             };
             let wish = &mut d.life.wish;
             let breakthrough = d.task == 闭关 && d.founded;
+            if (breakthrough || d.yielded != was_yielded) && uid != 0 {
+                if let Some(tale) = self.tales.iter_mut().find(|t| t.uid == uid && !t.finished) {
+                    tale.step(tick, result, breakthrough);
+                }
+            }
             let mut log = |text: String, milestone: bool| {
                 let entries = if milestone {
                     &mut self.milestones
@@ -441,6 +450,19 @@ impl Rules for Qinglan {
                 && (duty != 3 || d.life.nature == "重诺")
             {
                 d.pledged = true;
+                if uid != 0 {
+                    tales::add(
+                        &mut self.tales,
+                        tales::Tale::begin(
+                            uid,
+                            &d.name,
+                            tick,
+                            None,
+                            "一泉之约",
+                            "药田缺水，许诺闭关时若只剩一份泉水便让给药田。",
+                        ),
+                    )
+                }
                 log(
                     "从云台望见缺水的药田，许诺筑基时若只剩一份泉水，愿先救田一次。".into(),
                     true,

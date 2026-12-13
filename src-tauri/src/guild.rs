@@ -178,15 +178,26 @@ impl Rules for Guild {
 }
 impl Guild {
     pub fn prepare(&mut self, week: u64) {
-        self.volunteer(week, &[usize::MAX; 9], &[0; 9])
+        self.volunteer(week, &[usize::MAX; 9], &[0; 9], None)
     }
-    pub fn volunteer(&mut self, week: u64, interests: &[usize; 9], drive: &[u32; 9]) {
+    pub fn volunteer(
+        &mut self,
+        week: u64,
+        interests: &[usize; 9],
+        drive: &[u32; 9],
+        retry: Option<(usize, usize)>,
+    ) {
+        let retry = retry.filter(|&(q, i)| {
+            q < 5 && i < 9 && !self.omen && !week.is_multiple_of(6) && (self.danger < 7 || q == 4)
+        });
         self.party.clear();
         self.changes.clear();
         for (i, m) in self.members.iter_mut().enumerate() {
             m.fatigue = m.fatigue.saturating_sub(if i == 6 { 2 } else { 1 })
         }
-        self.quest = if self.omen {
+        self.quest = if let Some((q, _)) = retry {
+            q
+        } else if self.omen {
             self.omen = false;
             if self.pacts < 5 {
                 5
@@ -209,7 +220,12 @@ impl Guild {
                 if self.party.contains(&i) {
                     continue;
                 }
-                let roll = self.draw(12);
+                let roll = self.draw(12)
+                    + if retry.is_some_and(|(_, lead)| i == lead) {
+                        100
+                    } else {
+                        0
+                    };
                 let m = &self.members[i];
                 let score =
                     roll + if interests[i] == self.quest {

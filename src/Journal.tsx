@@ -153,6 +153,37 @@ export function Journal({
           </span>
         </div>
       )}
+      {world.state.tales?.some((t) => !d || d.life?.uid === t.uid) && (
+        <details className="manual taleBook">
+          <summary>
+            {d ? "此人的故事" : "本地故事"} ·{" "}
+            {
+              world.state.tales.filter((t) => !d || d.life?.uid === t.uid)
+                .length
+            }{" "}
+            段
+          </summary>
+          {world.state.tales
+            .filter((t) => !d || d.life?.uid === t.uid)
+            .map((t) => (
+              <article key={t.uid + "-" + t.start}>
+                <strong>
+                  {t.actor} · {t.topic}
+                </strong>
+                　<small>{t.finished ? "已落幕" : "待续"}</small>
+                {t.turns.map(([at, line]) => (
+                  <p key={at}>
+                    <time>
+                      第 {Math.floor(at / 240) + 1} 年 ·{" "}
+                      {1 + Math.floor((at % 240) / 20)} 月
+                    </time>
+                    　{line}
+                  </p>
+                ))}
+              </article>
+            ))}
+        </details>
+      )}
       <div className="journalBar">
         <button
           aria-pressed={mode === "recent"}

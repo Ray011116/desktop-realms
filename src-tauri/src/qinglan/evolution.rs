@@ -210,6 +210,7 @@ impl Qinglan {
     }
     pub(super) fn succession(&mut self, index: usize, tick: u64, calamity: bool) {
         let source = self.disciples[index].clone();
+        self.end_tale(source.life.uid, tick);
         let house = self.successor_house(index);
         self.forget(source.life.uid);
         let mentor = self
