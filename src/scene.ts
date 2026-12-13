@@ -3,8 +3,9 @@ import { CanvasRenderer, Container, Sprite, Texture } from "pixi.js";
 import "pixi.js/unsafe-eval";
 import { landscape, paper, path } from "./paint";
 import { frameRate, night, sceneWidth, type View } from "./model";
+import { type Camera, type Focus, cameraOffset } from "./camera";
 
-function disciple(i: number, step: number) {
+export function disciple(i: number, step: number) {
   const { canvas, box, oval } = paper(21, 24);
   const robe = ["#d95133", "#378d95", "#eca444", "#9164a9", "#8db568"][i],
     ink = "#162f36";
@@ -19,9 +20,10 @@ function disciple(i: number, step: number) {
   box(6, y - 5, 9, 1, ink);
   box(5, y - 17, 10, 8, ink);
   box(7, y - 18, 7, 10, ink);
-  box(8, y - 14, 7, 5, "#ffd599");
-  box(13, y - 13, 1, 2, ink);
-  box(10, y - 11, 2, 1, "#fc9068");
+  box(7, y - 14, 8, 5, "#ffd599");
+  for (const x of [9, 13]) box(x, y - 13, 1, 2, ink);
+  for (const x of [8, 14]) box(x, y - 11, 1, 1, "#fc9068");
+  box(11, y - 10, 1, 1, "#ae6244");
   box(8, y - 21, 4, 3, ink);
   box(7, y - 18, 7, 1, robe);
   if (i === 0) {
@@ -47,7 +49,8 @@ function sprite(canvas: HTMLCanvasElement) {
   return new Sprite(tex);
 }
 
-function stageFor(width: number, dark: boolean, overlay: boolean) {
+function stageFor(viewport: number, dark: boolean, overlay: boolean) {
+  const width = viewport + 640;
   const stage = new Container();
   const center = Math.round(width / 2) - 320;
   stage.addChild(sprite(landscape(width, dark, overlay)));
@@ -62,7 +65,14 @@ function stageFor(width: number, dark: boolean, overlay: boolean) {
     return frames;
   });
   const ink = "#142f36";
-  function draw(t: number, world: View["world"], progress: number) {
+  function draw(
+    t: number,
+    world: View["world"],
+    progress: number,
+    camera: Camera,
+  ) {
+    let focus = camera.center;
+    const hits: Focus[] = [];
     ctx.clearRect(0, 0, width, 132);
     for (let j = 0; j < width / 135; j++) {
       const x = ((j * 148 + t * (2 + j * 0.41)) % (width + 172)) - 100,
@@ -135,7 +145,21 @@ function stageFor(width: number, dark: boolean, overlay: boolean) {
       const seated = d && !walking && d.task === "打坐";
       actor.scale.y = seated ? 0.8 : 1;
       actor.position.set(center + x, path(x) + (seated ? -6 : 2));
+      hits.push({ x, y: actor.y - 11 });
+      if (camera.track === i) {
+        focus = x;
+        const y = actor.y - 29;
+        for (let j = 0; j < 4; j++)
+          box(center + x - 3 + j, y + j, 7 - j * 2, 1, "#f8ce57");
+      }
     });
+    const offset = cameraOffset(viewport, focus, camera.zoom, path(focus));
+    stage.scale.set(camera.zoom);
+    stage.position.set(offset.x - center * camera.zoom, offset.y);
+    return hits.map((p) => ({
+      x: p.x * camera.zoom + offset.x,
+      y: p.y * camera.zoom + offset.y,
+    }));
   }
   return { stage, draw };
 }
@@ -144,6 +168,7 @@ export async function createScene(
   canvas: HTMLCanvasElement,
   overlay: boolean,
   initial: View,
+  initialCamera: Camera,
 ) {
   const renderer = new CanvasRenderer();
   await renderer.init({
@@ -160,6 +185,8 @@ export async function createScene(
     last = performance.now(),
     tickStart = last,
     timer: number | undefined,
+    camera = initialCamera,
+    hits: Focus[] = [],
     state = initial;
   function tick() {
     window.clearTimeout(timer);
@@ -180,7 +207,12 @@ export async function createScene(
       scene = stageFor(width, dark, overlay);
       key = next;
     }
-    scene.draw(t, state.world, Math.min(1, (now - tickStart) / 1000));
+    hits = scene.draw(
+      t,
+      state.world,
+      Math.min(1, (now - tickStart) / 1000),
+      camera,
+    );
     renderer.render(scene.stage);
     canvas.dataset.ready = "true";
     if (fps) timer = window.setTimeout(tick, 1000 / fps);
@@ -190,13 +222,25 @@ export async function createScene(
   document.addEventListener("visibilitychange", tick);
   tick();
   return {
-    update(v: View) {
+    hit(x: number, y: number) {
+      return hits.findIndex(
+        (p) =>
+          Math.abs(x - p.x) <= 10 * camera.zoom &&
+          Math.abs(y - p.y) <= 13 * camera.zoom,
+      );
+    },
+    update(v: View, nextCamera: Camera) {
       if (v.world?.tick !== state.world?.tick) tickStart = performance.now();
       const still =
         frameRate(v, overlay) === 0 && frameRate(state, overlay) === 0;
       const sameLight = state.prefs.light === v.prefs.light;
       state = v;
-      if (still && sameLight) return;
+      const moved =
+        nextCamera.zoom !== camera.zoom ||
+        nextCamera.center !== camera.center ||
+        nextCamera.track !== camera.track;
+      camera = nextCamera;
+      if (still && sameLight && !moved) return;
       tick();
     },
     destroy() {

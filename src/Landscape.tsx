@@ -1,0 +1,177 @@
+import React, { useEffect, useRef, useState } from "react";
+import { createScene } from "./scene";
+import { pan, home, wheel, locate, places, type Camera } from "./camera";
+import type { View } from "./model";
+
+export function Landscape({
+  view,
+  camera,
+  setCamera,
+  overlay = false,
+}: {
+  view: View;
+  camera: Camera;
+  setCamera?: (c: Camera) => void;
+  overlay?: boolean;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<Awaited<ReturnType<typeof createScene>> | null>(null);
+  const latest = useRef({ view, camera });
+  const drag = useRef<{ start: number; center: number; moved: boolean } | null>(
+    null,
+  );
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    const el = canvas.current!;
+    createScene(el, overlay, latest.current.view, latest.current.camera)
+      .then((s) => {
+        if (!active) {
+          s.destroy();
+          return;
+        }
+        scene.current = s;
+        s.update(latest.current.view, latest.current.camera);
+      })
+      .catch((e) => setError(String(e)));
+    function slide(e: WheelEvent) {
+      const dx = wheel(e);
+      if (!dx || !setCamera) return;
+      e.preventDefault();
+      const c = latest.current.camera;
+      const next = pan(c.center, c.zoom, dx, el.width / el.clientWidth);
+      latest.current.camera = next;
+      setCamera(next);
+    }
+    if (!overlay) el.addEventListener("wheel", slide, { passive: false });
+    return () => {
+      active = false;
+      el.removeEventListener("wheel", slide);
+      scene.current?.destroy();
+    };
+  }, []);
+  useEffect(() => {
+    latest.current = { view, camera };
+    scene.current?.update(view, camera);
+  }, [view, camera.center, camera.zoom, camera.track]);
+  return (
+    <>
+      <canvas
+        ref={canvas}
+        aria-label={
+          overlay ? "青岚山" : "拖动游览，点弟子跟随，左右键平移，Home 回到全景"
+        }
+        tabIndex={overlay ? -1 : 0}
+        onKeyDown={(e) => {
+          if (!setCamera) return;
+          if (e.key === "Home") setCamera(home);
+          else if (e.key === "ArrowLeft" || e.key === "ArrowRight")
+            setCamera(
+              pan(
+                camera.center,
+                camera.zoom,
+                e.key === "ArrowLeft" ? -72 : 72,
+                1,
+              ),
+            );
+          else return;
+          e.preventDefault();
+        }}
+        onPointerDown={(e) => {
+          if (!setCamera || e.button !== 0 || !e.isPrimary) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = {
+            start: e.clientX,
+            center: camera.center,
+            moved: false,
+          };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!setCamera || !d || !e.isPrimary) return;
+          const dx = d.start - e.clientX;
+          if (Math.abs(dx) > 3 || d.moved) {
+            d.moved = true;
+            setCamera(
+              pan(
+                d.center,
+                camera.zoom,
+                dx,
+                e.currentTarget.width / e.currentTarget.clientWidth,
+              ),
+            );
+          }
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+        onPointerUp={(e) => {
+          if (!drag.current || !setCamera || !e.isPrimary) return;
+          const d = drag.current;
+          drag.current = null;
+          if (d.moved) return;
+          const el = e.currentTarget,
+            r = el.getBoundingClientRect();
+          const i =
+            scene.current?.hit(
+              ((e.clientX - r.left) * el.width) / r.width,
+              ((e.clientY - r.top) * el.height) / r.height,
+            ) ?? -1;
+          if (i >= 0 && view.world)
+            setCamera({ ...camera, zoom: Math.max(2, camera.zoom), track: i });
+        }}
+      />
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
+export function Navigation({
+  camera,
+  setCamera,
+  pin,
+  anchor,
+}: {
+  camera: Camera;
+  setCamera: (c: Camera) => void;
+  pin: (x: number) => void;
+  anchor: number;
+}) {
+  const here = anchor === camera.center;
+  return (
+    <nav className="navigation" aria-label="游览青岚山">
+      <div className="places">
+        <button onClick={() => setCamera(home)}>全景</button>
+        {places.map((p) => (
+          <button
+            key={p.x}
+            aria-pressed={camera.track === null && camera.center === p.x}
+            onClick={() => setCamera(locate(p.x))}
+          >
+            {p.name}
+          </button>
+        ))}
+      </div>
+      <div className="lens">
+        {[1, 2, 3].map((z) => (
+          <button
+            key={z}
+            aria-label={"放大 " + z + " 倍"}
+            aria-pressed={camera.zoom === z}
+            onClick={() => setCamera({ ...camera, zoom: z })}
+          >
+            {z}×
+          </button>
+        ))}
+        <button
+          className="pin"
+          title="固定桌面中心，跟随只影响面板"
+          disabled={here}
+          onClick={() => pin(camera.center)}
+        >
+          {here ? "桌面定景" : "定在桌面"}
+        </button>
+      </div>
+    </nav>
+  );
+}

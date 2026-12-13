@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
-import { createScene } from "./scene";
+import { Landscape, Navigation } from "./Landscape";
+import { home, locate, type Camera } from "./camera";
 import { type View, type Preferences } from "./model";
 import "./style.css";
 
@@ -14,6 +15,7 @@ const overlay = native
 document.body.className = overlay ? "overlay" : "panel";
 const preview: View = {
   prefs: {
+    anchor: 320,
     height: 16,
     onTop: true,
     lowPower: false,
@@ -33,40 +35,9 @@ const preview: View = {
     fullscreen: false,
   },
 };
-function Landscape({ view }: { view: View }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const scene = useRef<Awaited<ReturnType<typeof createScene>> | null>(null);
-  const latest = useRef(view);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    createScene(canvas.current!, overlay, latest.current)
-      .then((s) => {
-        if (!active) {
-          s.destroy();
-          return;
-        }
-        scene.current = s;
-        s.update(latest.current);
-      })
-      .catch((e) => setError(String(e)));
-    return () => {
-      active = false;
-      scene.current?.destroy();
-    };
-  }, []);
-  useEffect(() => {
-    latest.current = view;
-    scene.current?.update(view);
-  }, [view]);
-  return (
-    <>
-      <canvas ref={canvas} aria-label="青岚山，弟子行于松林与楼阁之间" />
-      {error && <p role="alert">{error}</p>}
-    </>
-  );
-}
 function App() {
+  const [camera, setCamera] = useState<Camera>(home);
+  const [settings, setSettings] = useState(false);
   const [view, setView] = useState<View | null>(native ? null : preview);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -81,7 +52,13 @@ function App() {
     start().catch((e) => setError(String(e)));
   }, []);
   if (!view) return error ? <p role="alert">{error}</p> : null;
-  if (overlay) return <Landscape view={view} />;
+  if (overlay)
+    return (
+      <Landscape overlay view={view} camera={locate(view.prefs.anchor, 1)} />
+    );
+  const disciples = view.world?.state.disciples ?? [];
+  const selected = camera.track === null ? undefined : disciples[camera.track];
+  const current = selected ? { ...camera, center: selected.x } : camera;
   const { prefs: p, layout: l } = view;
   const act = (id: string, prefs?: Preferences) => {
     setError("");
@@ -92,6 +69,10 @@ function App() {
       setView({
         ...view,
         prefs: prefs ?? p,
+        layout: {
+          ...view.layout,
+          height: Math.round((1040 * (prefs?.height ?? p.height)) / 100),
+        },
         paused: id === "pause" ? !view.paused : view.paused,
         hidden: id === "toggle" ? !view.hidden : view.hidden,
       });
@@ -130,6 +111,12 @@ function App() {
           >
             {native ? status : "网页预览"}
           </span>
+          <button
+            onClick={() => setSettings(!settings)}
+            aria-pressed={settings}
+          >
+            {settings ? "返回观山" : "桌面设置"}
+          </button>
           <button onClick={() => act("pause")}>
             {view.paused ? "继续仙山" : "暂停仙山"}
           </button>
@@ -139,101 +126,153 @@ function App() {
         </div>
       </header>
       <div className="vista">
-        <Landscape view={view} />
+        <Landscape
+          view={view}
+          camera={current}
+          setCamera={(c) => {
+            setCamera(c);
+            setSettings(false);
+          }}
+        />
       </div>
-      <div className="settings">
-        <section>
-          <h2>山景</h2>
-          <div className="row">
-            <label htmlFor="monitor">显示器</label>
-            <select
-              id="monitor"
-              disabled={!native}
-              value={p.monitor}
-              onChange={(e) => save({ monitor: e.target.value })}
-            >
-              <option value="">跟随主屏</option>
-              {l.screens.map((s, i) => (
-                <option key={s.id} value={s.id}>
-                  {i + 1} · {s.width} × {s.height}
-                  {s.primary ? " 主屏" : ""}
-                </option>
-              ))}
-              {p.monitor && !l.screens.some((s) => s.id === p.monitor) && (
-                <option value={p.monitor}>已断开，暂用主屏</option>
-              )}
-            </select>
-          </div>
-          <div className="row">
-            <label htmlFor="height">山景高度</label>
-            <output>
-              {p.height}%　{l.height} px
-            </output>
-          </div>
-          <input
-            type="range"
-            id="height"
-            min="8"
-            max="28"
-            step="1"
-            value={p.height}
-            onChange={(e) => save({ height: Number(e.target.value) })}
-          />
-          <div className="row">
-            <span>光景</span>
-            <div className="pills">
-              {(["auto", "day", "night"] as const).map((v, i) => (
-                <button
-                  key={v}
-                  aria-pressed={p.light === v}
-                  title={i ? "" : "按本机时间，早六点至晚六点为晨光"}
-                  onClick={() => save({ light: v })}
+      {settings ? (
+        <>
+          {" "}
+          <div className="settings">
+            <section>
+              <h2>山景</h2>
+              <div className="row">
+                <label htmlFor="monitor">显示器</label>
+                <select
+                  id="monitor"
+                  disabled={!native}
+                  value={p.monitor}
+                  onChange={(e) => save({ monitor: e.target.value })}
                 >
-                  {["随昼夜", "晨光", "月色"][i]}
+                  <option value="">跟随主屏</option>
+                  {l.screens.map((s, i) => (
+                    <option key={s.id} value={s.id}>
+                      {i + 1} · {s.width} × {s.height}
+                      {s.primary ? " 主屏" : ""}
+                    </option>
+                  ))}
+                  {p.monitor && !l.screens.some((s) => s.id === p.monitor) && (
+                    <option value={p.monitor}>已断开，暂用主屏</option>
+                  )}
+                </select>
+              </div>
+              <div className="row">
+                <label htmlFor="height">山景高度</label>
+                <output>
+                  {p.height}%　{l.height} px
+                </output>
+              </div>
+              <input
+                type="range"
+                id="height"
+                min="8"
+                max="28"
+                step="1"
+                value={p.height}
+                onChange={(e) => save({ height: Number(e.target.value) })}
+              />
+              <div className="row">
+                <span>光景</span>
+                <div className="pills">
+                  {(["auto", "day", "night"] as const).map((v, i) => (
+                    <button
+                      key={v}
+                      aria-pressed={p.light === v}
+                      title={i ? "" : "按本机时间，早六点至晚六点为晨光"}
+                      onClick={() => save({ light: v })}
+                    >
+                      {["随昼夜", "晨光", "月色"][i]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+            <section>
+              <h2>常驻</h2>
+              {toggles.map(([id, title, hint]) => (
+                <button
+                  role="switch"
+                  aria-checked={p[id]}
+                  key={id}
+                  onClick={() => save({ [id]: !p[id] })}
+                >
+                  <span>
+                    {title}
+                    <small>{hint}</small>
+                  </span>
+                  <i />
+                </button>
+              ))}
+            </section>
+          </div>
+        </>
+      ) : (
+        <>
+          <Navigation
+            camera={current}
+            setCamera={setCamera}
+            anchor={p.anchor}
+            pin={(anchor) => save({ anchor })}
+          />
+          <div className="observe">
+            <div className="observeHead">
+              <h2>{selected ? "跟随 · " + selected.name : "青岚山"}</h2>
+              {selected ? (
+                <button
+                  className="text"
+                  onClick={() =>
+                    setCamera(locate(current.center, current.zoom))
+                  }
+                >
+                  停止跟随
+                </button>
+              ) : (
+                <small>拖动山景或按 ← → 游览，点弟子跟随</small>
+              )}
+            </div>
+            <div className="members">
+              {disciples.map((d, i) => (
+                <button
+                  key={i}
+                  aria-pressed={camera.track === i}
+                  onClick={() =>
+                    setCamera({
+                      ...current,
+                      track: i,
+                      zoom: Math.max(2, current.zoom),
+                    })
+                  }
+                >
+                  <b
+                    style={{
+                      backgroundColor: [
+                        "#d95133",
+                        "#378d95",
+                        "#d89a31",
+                        "#9164a9",
+                        "#75904d",
+                      ][i],
+                    }}
+                  />
+                  {d.name}
+                  <small>{d.x === d.target ? d.task : "前往" + d.task}</small>
                 </button>
               ))}
             </div>
+            {view.world && (
+              <div className="resources">
+                <span>田水　{view.world.state.water} / 6</span>
+                <span>药材　{view.world.state.herbs} 株</span>
+                <span>成丹　{view.world.state.pills} 枚</span>
+              </div>
+            )}
           </div>
-        </section>
-        <section>
-          <h2>常驻</h2>
-          {toggles.map(([id, title, hint]) => (
-            <button
-              role="switch"
-              aria-checked={p[id]}
-              key={id}
-              onClick={() => save({ [id]: !p[id] })}
-            >
-              <span>
-                {title}
-                <small>{hint}</small>
-              </span>
-              <i />
-            </button>
-          ))}
-        </section>
-      </div>
-      {view.world && (
-        <div className="roster">
-          {view.world.state.disciples.map((d, i) => (
-            <span key={d.name}>
-              <b
-                style={{
-                  backgroundColor: [
-                    "#d95133",
-                    "#378d95",
-                    "#d89a31",
-                    "#9164a9",
-                    "#75904d",
-                  ][i],
-                }}
-              />
-              {d.name}{" "}
-              <small>{d.x === d.target ? d.task : "去" + d.task}</small>
-            </span>
-          ))}
-          <span>成丹 {view.world.state.pills} 枚</span>
-        </div>
+        </>
       )}
       {error && <p role="alert">{error}</p>}
       <footer>
@@ -243,7 +282,13 @@ function App() {
             : "仅预览画面，桌面功能请在 Windows 客户端体验。"}
         </span>
         <div className="actions">
-          <button className="text" onClick={() => act("reset")}>
+          <button
+            className="text"
+            onClick={() => {
+              setCamera(home);
+              act("reset");
+            }}
+          >
             恢复默认
           </button>
           {native && (

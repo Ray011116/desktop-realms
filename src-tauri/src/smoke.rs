@@ -73,6 +73,12 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             return Err("unexpected canvas or alpha".into());
         }
     }
+    click("灵田")?;
+    sleep(Duration::from_millis(240));
+    click("定在桌面")?;
+    wait(|v| v.prefs.anchor == 146)?;
+    click("桌面设置")?;
+    sleep(Duration::from_millis(240));
     click("省电模式")?;
     wait(|v| v.prefs.low_power)?;
     println!("WebView2 panel rendered, SQLite + switch IPC OK");
@@ -103,6 +109,8 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     println!("Pause, hide, tray registration, panel restore OK");
     sleep(Duration::from_millis(1200));
     let panel = app.get_webview_window("panel").ok_or("panel missing")?;
+    click("桌面设置")?;
+    sleep(Duration::from_millis(240));
     let v = snapshot(app.clone());
     let l = &v.layout;
     println!("Layout: {l:?}");

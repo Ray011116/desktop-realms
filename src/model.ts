@@ -1,5 +1,6 @@
 export type Light = "day" | "night" | "auto";
 export interface Preferences {
+  anchor: number;
   monitor: string;
   height: number;
   onTop: boolean;

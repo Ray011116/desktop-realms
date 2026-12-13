@@ -1,8 +1,12 @@
 # 桌上仙山 · Immortal Peaks
 
-Windows x64 桌面原型，0.1.0-alpha.1。青岚山附在任务栏上方，透明山景不接管鼠标。界面与像素素材均随程序本地加载。
+Windows x64 桌面原型，0.1.0-alpha.2。青岚山附在任务栏上方，透明山景不接管鼠标。界面与像素素材均随程序本地加载。
+
+[开发路线图](ROADMAP.md)
 
 ## 体验
+
+在面板拖动山景、触控板横滑或 Shift 加滚轮横移。键盘方向键和 Home 在山景获得焦点时可用。点地点跳转，点人或姓名跟随。点击“定在桌面”后主窗口保存当前中心，桌面不跟着人自动移动。点“桌面设置”调节原来的显示选项。
 
 启动 immortal-peaks.exe。面板可选显示器、山景高度（工作区的 8% 到 28%）、晨光或月色、置顶、全屏避让和省电。随昼夜使用本机时间，早六点切晨光，晚六点切月色。
 
@@ -37,10 +41,10 @@ cargo test --release --manifest-path src-tauri/Cargo.toml
 cargo clippy --release --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
 
-退出已有实例后执行以下原生检查。测试程序会显示窗口，切换显示器并自动退出，使用内存数据库。最后重新构建普通版本，避免把测试程序当成试玩版。
+以下原生检查使用独立应用标识。测试程序会显示窗口，切换显示器并自动退出，使用内存数据库。最后重新构建普通版本，避免把测试程序当成试玩版。
 
 ```powershell
-npm run release -- --features smoke
+npm run release -- --features smoke --config src-tauri/tauri.smoke.conf.json
 .\src-tauri\target\release\immortal-peaks.exe
 npm run release
 ```
