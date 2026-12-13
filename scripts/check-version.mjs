@@ -1,0 +1,10 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+const v=JSON.parse(read('package.json')).version;
+const lock=JSON.parse(read('package-lock.json'));
+assert.equal(v,lock.version);
+assert.equal(v,lock.packages[""].version);
+assert.equal(v,JSON.parse(read("src-tauri/tauri.conf.json")).version);
+assert.equal(v,read('src-tauri/Cargo.toml').match(/^version = "([^"]+)"/m)?.[1]);
+console.log("Immortal Peaks v"+v);

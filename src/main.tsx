@@ -1,3 +1,4 @@
+import pkg from "../package.json";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -187,7 +188,8 @@ function App() {
           <div>
             <h1>桌上仙山</h1>
             <small>
-              {star ? "星桥纪行" : "方寸仙土"} · {land?.name ?? "观山"}　1.0
+              {star ? "星桥纪行" : "方寸仙土"} · {land?.name ?? "观山"}　v
+              {pkg.version}
             </small>
           </div>
         </div>
