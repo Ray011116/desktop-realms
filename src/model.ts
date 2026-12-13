@@ -106,7 +106,28 @@ export function landmarks(l?: Land) {
         : ["松林", "草坡", "涧水", "断崖", "洞口", "灵脉"][i],
   }));
 }
+export type Guild = {
+  gold: number;
+  renown: number;
+  pacts: number;
+  reason: string;
+  success: boolean;
+  odds: number;
+  party: number[];
+  quest: number;
+  names: string[];
+  members: {
+    primary: number;
+    second: number | null;
+    experience: number;
+    fatigue: number;
+    runs: number;
+    mentor: number | null;
+  }[];
+};
 export interface View {
+  fantasy?: boolean;
+  quest?: string;
   links?: { uid: number; region: number; name: string }[];
   points?: { id: number; tick: number; label: string }[];
   watching?: number[];
@@ -149,6 +170,7 @@ export interface View {
   world?: {
     tick: number;
     state: {
+      guild?: Guild;
       chief?: number;
       bonds?: {
         a: number;

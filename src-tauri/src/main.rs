@@ -50,6 +50,16 @@ struct View {
 struct State {
     view: View,
     db: rusqlite::Connection,
+    stars: rusqlite::Connection,
+}
+impl State {
+    fn active(&self) -> &rusqlite::Connection {
+        if self.view.world.state.fantasy() {
+            &self.stars
+        } else {
+            &self.db
+        }
+    }
 }
 type Shared = Mutex<State>;
 
@@ -58,6 +68,8 @@ fn snapshot(app: AppHandle) -> View {
 }
 #[derive(Serialize, Clone)]
 struct Projected<'a> {
+    fantasy: bool,
+    quest: Option<&'static str>,
     links: Vec<WatchLink<'a>>,
     points: &'a [checkpoint::Point],
     #[serde(flatten)]
@@ -105,6 +117,11 @@ fn project(v: &View, desktop: bool) -> Projected<'_> {
     use qinglan::cultivation::*;
     let brief = desktop && !v.interactive;
     Projected {
+        fantasy: r.fantasy(),
+        quest: r.regions[region]
+            .guild
+            .as_ref()
+            .map(|g| guild::QUESTS[g.quest].0),
         links: if desktop && v.interactive {
             r.watches
                 .iter()
@@ -155,7 +172,7 @@ fn project(v: &View, desktop: bool) -> Projected<'_> {
         trips: if brief { &[] } else { &r.trips },
         notices: (!brief).then_some(&r.notices),
         history: (!desktop).then_some(&r.history),
-        ranks: (!desktop).then_some(RankTable {
+        ranks: (!desktop && !r.fantasy()).then_some(RankTable {
             names: RANKS,
             need: NEED,
             years: YEARS,
@@ -172,6 +189,7 @@ fn fetch(app: AppHandle, window: tauri::WebviewWindow) -> Result<serde_json::Val
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn realm(
     app: AppHandle,
     window: tauri::WebviewWindow,
@@ -180,6 +198,7 @@ fn realm(
     target: Option<u32>,
     seed: u32,
     era: u32,
+    fantasy: bool,
 ) -> Result<(), String> {
     let mut v = snapshot(app.clone());
     let desktop = window.label() == "mountain";
@@ -187,11 +206,34 @@ fn realm(
         return Err("桌面穿透中".into());
     }
     let index = if desktop { v.desktop_area } else { v.area };
-    if v.world.state.seed != seed || v.world.state.regions[index].land.era != era {
+    if v.world.state.fantasy() != fantasy
+        || v.world.state.seed != seed
+        || v.world.state.regions[index].land.era != era
+    {
         return Err("世界或地界已变，请重新选择".into());
     }
     let db = app.state::<Shared>();
     match command.as_str() {
+        "theme" if value <= 1 => {
+            let next = value == 1;
+            if next == fantasy {
+                return Ok(());
+            }
+            let guard = db.lock().unwrap();
+            store::save_world(guard.active(), &v.world)?;
+            let other = if next { &guard.stars } else { &guard.db };
+            v.world = store::resume(other, next, seed).map_err(|e| e.to_string())?;
+            store::save_world(other, &v.world)?;
+            v.slots = store::slots(other)?;
+            v.points = checkpoint::list(other, v.world.state.seed)?;
+            v.area = 0;
+            v.desktop_area = 0;
+            v.away = None;
+            v.speed = 1;
+            v.role = "观察".into();
+            v.school = None;
+            store::select(&guard.db, next)?;
+        }
         "watch" => {
             let area = value as usize;
             let uid = target.ok_or("请选择门人")?;
@@ -207,7 +249,7 @@ fn realm(
                 return Err("目标地区已改变".into());
             }
             v.world.state.watch(area, uid, v.world.tick)?;
-            store::save_world(&db.lock().unwrap().db, &v.world)?;
+            store::save_world(db.lock().unwrap().active(), &v.world)?;
         }
         "pin" if !desktop => v.desktop_area = v.area,
         "visit" if (value as usize) < v.world.state.regions.len() => {
@@ -217,7 +259,7 @@ fn realm(
                 v.area = value as usize
             }
         }
-        "观察" | "掌门" | "天道" => {
+        "观察" | "掌门" | "天道" if !fantasy => {
             if value as usize != index {
                 return Err("地区已切换".into());
             }
@@ -234,10 +276,11 @@ fn realm(
             v.role = command;
         }
         "keep" if !desktop => {
-            v.points = checkpoint::keep(&db.lock().unwrap().db, &v.world, "手动")?;
+            v.points = checkpoint::keep(db.lock().unwrap().active(), &v.world, "手动")?;
         }
         "restore" if !desktop => {
-            (v.world, v.points) = checkpoint::restore(&db.lock().unwrap().db, &v.world, value)?;
+            (v.world, v.points) =
+                checkpoint::restore(db.lock().unwrap().active(), &v.world, value)?;
             v.role = "观察".into();
             v.school = None;
             v.area = 0;
@@ -247,7 +290,7 @@ fn realm(
             v.speed = 1;
         }
         "years" if !desktop && matches!(value, 10 | 100) => {
-            v.points = checkpoint::keep(&db.lock().unwrap().db, &v.world, "推演前")?;
+            v.points = checkpoint::keep(db.lock().unwrap().active(), &v.world, "推演前")?;
             let from = v.world.tick;
             for _ in 0..value * 240 {
                 advance(&mut v)
@@ -258,22 +301,25 @@ fn realm(
                 index,
                 format!("推演了{value}年，兴衰与改名见山河志。"),
             );
-            store::save_world(&db.lock().unwrap().db, &v.world)?;
+            store::save_world(db.lock().unwrap().active(), &v.world)?;
         }
         "switch" | "create" if !desktop => {
             let guard = db.lock().unwrap();
-            store::save_world(&guard.db, &v.world)?;
+            store::save_world(guard.active(), &v.world)?;
             if command == "create" {
                 if v.slots.contains(&value) {
                     return Err("这个种子已经有存档，直接切换即可".into());
                 }
                 v.world = Save::new_campaign(value, v.world.state.fantasy());
             } else {
-                v.world = store::load_seed(&guard.db, value)?;
+                v.world = store::load_seed(guard.active(), value)?;
+                if v.world.state.fantasy() != fantasy {
+                    return Err("无法跨世界观载入".into());
+                }
             }
-            store::save_world(&guard.db, &v.world)?;
-            v.slots = store::slots(&guard.db)?;
-            v.points = checkpoint::list(&guard.db, value)?;
+            store::save_world(guard.active(), &v.world)?;
+            v.slots = store::slots(guard.active())?;
+            v.points = checkpoint::list(guard.active(), value)?;
             v.role = "观察".into();
             v.school = None;
             v.area = 0;
@@ -284,6 +330,9 @@ fn realm(
         _ => {
             if value as usize != index {
                 return Err("地点已经切换，请重新选择".into());
+            }
+            if fantasy {
+                return Err("当前世界观不支持此操作".into());
             }
             let permitted = match v.role.as_str() {
                 "掌门" => {
@@ -323,7 +372,7 @@ fn realm(
                 }
             }
             v.world.state.note(tick, index, msg);
-            store::save_world(&db.lock().unwrap().db, &v.world)?;
+            store::save_world(db.lock().unwrap().active(), &v.world)?;
         }
     }
     change(&app, v, false)
@@ -367,8 +416,11 @@ fn change(app: &AppHandle, mut next: View, force: bool) -> Result<(), String> {
             return Err(e);
         }
     }
-    if old.world.tick != next.world.tick && next.world.tick.is_multiple_of(30) {
-        let result = store::save_world(&state.lock().unwrap().db, &next.world);
+    if old.world.state.fantasy() == next.world.state.fantasy()
+        && old.world.tick != next.world.tick
+        && next.world.tick.is_multiple_of(30)
+    {
+        let result = store::save_world(state.lock().unwrap().active(), &next.world);
         if let Err(e) = result {
             report(app, Err(e))
         }
@@ -408,7 +460,8 @@ fn pulse(app: &AppHandle, batch: u64) -> Result<(), String> {
         .map(|p| desktop::measure(app, p))
         .transpose()?;
     let mut s = shared.lock().unwrap();
-    let State { view: v, db } = &mut *s;
+    let State { view: v, db, stars } = &mut *s;
+    let db = if v.world.state.fantasy() { stars } else { db };
     if let Some(layout) = measured.filter(|l| *l != v.layout) {
         let mut next = v.clone();
         drop(s);
@@ -547,7 +600,7 @@ fn action(app: &AppHandle, id: &str) -> Result<(), String> {
             return panel(app, true);
         }
         "exit" => {
-            store::save_world(&app.state::<Shared>().lock().unwrap().db, &v.world)?;
+            store::save_world(app.state::<Shared>().lock().unwrap().active(), &v.world)?;
             for w in app.webview_windows().values() {
                 w.destroy().map_err(|e| e.to_string())?;
             }
@@ -649,16 +702,27 @@ fn main() {
             };
             #[cfg(feature = "smoke")]
             let (db, prefs) = store::open(std::path::Path::new(":memory:"))?;
-            let world = store::read_world(&db)?;
-            store::save_world(&db, &world)?;
+            #[cfg(not(feature = "smoke"))]
+            let (stars, _) =
+                store::open(&app.path().app_local_data_dir()?.join("starbridge.sqlite3"))?;
+            #[cfg(feature = "smoke")]
+            let (stars, _) = store::open(std::path::Path::new(":memory:"))?;
+            let active = store::selected(&db)?;
+            let source = if active { &stars } else { &db };
+            let world = if active {
+                store::resume(source, true, 7102)?
+            } else {
+                store::read_world(source)?
+            };
+            store::save_world(source, &world)?;
             let view = View {
-                points: checkpoint::list(&db, world.state.seed)?,
+                points: checkpoint::list(source, world.state.seed)?,
                 world,
                 area: 0,
                 desktop_area: 0,
                 role: "观察".into(),
                 school: None,
-                slots: store::slots(&db)?,
+                slots: store::slots(source)?,
                 prefs,
                 layout: Layout::default(),
                 hidden: false,
@@ -673,6 +737,7 @@ fn main() {
             app.manage(Mutex::new(State {
                 view: view.clone(),
                 db,
+                stars,
             }));
             let a = app.handle();
             // A fast WebView can request a snapshot while the other is still being built.

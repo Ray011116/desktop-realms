@@ -3,13 +3,44 @@ import type { View } from "./model";
 
 export function Guide({ view }: { view: View }) {
   const [open, setOpen] = useState(
-    () => localStorage.getItem("firstLight") !== "read",
+    () => localStorage.getItem("firstLight" + view.fantasy) !== "read",
   );
   const toggle = () => {
-    if (open) localStorage.setItem("firstLight", "read");
+    if (open) localStorage.setItem("firstLight" + view.fantasy, "read");
     setOpen(!open);
   };
   const land = view.world!.state.land!;
+  if (view.fantasy)
+    return (
+      <aside className="guide">
+        <div className="intro">
+          <strong>星桥纪行</strong>
+          <span>
+            {land.name} · 第 {1 + Math.floor(view.world!.tick / 240)} 年 ·{" "}
+            {1 + Math.floor((view.world!.tick % 240) / 20)} 月
+          </span>
+          <button className="text" onClick={toggle}>
+            {open ? "收起指引" : "玩法指引"}
+          </button>
+        </div>
+        {open && (
+          <div className="steps">
+            <div>
+              <b>一　跟随旅人</b>
+              点名字或小人跟随，点「关注」把个人故事收进牵挂。
+            </div>
+            <div>
+              <b>二　三人同行</b>每月 20
+              步，公会根据职业、疲劳和当地经验选人出发。名册中可查转职与兼修。
+            </div>
+            <div>
+              <b>三　穿行两界</b>按 {view.shortcut || "桌面交互"}{" "}
+              切换交互，点「去方寸仙土」即可换世界。离开的世界会保存并暂停。
+            </div>
+          </div>
+        )}
+      </aside>
+    );
   return (
     <aside className={"guide" + (open ? " expanded" : "")}>
       <div className="intro">

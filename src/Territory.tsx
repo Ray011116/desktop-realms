@@ -3,6 +3,7 @@ import { rank, type View, type Command, landmarks, dormant } from "./model";
 import { Landscape } from "./Landscape";
 import { home, locate, type Camera } from "./camera";
 import "./territory.css";
+import { Roster } from "./Roster";
 import { season } from "./Guide";
 
 type Props = { v: View; command: Command };
@@ -136,7 +137,7 @@ export function Atlas({ v, command }: Props) {
   return (
     <div className="atlas">
       <div className="strip">
-        <h2>方寸仙土</h2>
+        <h2>{v.fantasy ? "星桥纪行" : "方寸仙土"}</h2>
         <small>第 {1 + Math.floor(v.world!.tick / 240)} 年 · 每年 240 步</small>
         <select
           aria-label="存档"
@@ -279,7 +280,7 @@ export function Atlas({ v, command }: Props) {
           ))}
         </div>
       )}
-      {!dormant(land) && (
+      {!v.fantasy && !dormant(land) && (
         <details className="manual">
           <summary>
             邦交 · {v.accords?.length ?? 0} 处往来　
@@ -331,7 +332,7 @@ export function Atlas({ v, command }: Props) {
           往来近况
         </button>
         <button onClick={() => setMode(true)} aria-pressed={mode}>
-          山河志 · 兴衰沿革
+          {v.fantasy ? "大陆志 · 职业与盟约" : "山河志 · 兴衰沿革"}
         </button>
       </div>
       <div className="ledger">
@@ -345,7 +346,11 @@ export function Atlas({ v, command }: Props) {
         ))}
         {!log?.length && (
           <small>
-            {mode ? "静候新地显现与宗门兴衰。" : "等候第一位远行的门人。"}
+            {mode
+              ? "静候新地显现与宗门兴衰。"
+              : v.fantasy
+                ? "本月委托结算后将在此记录。"
+                : "等候第一位远行的门人。"}
           </small>
         )}
       </div>
@@ -363,6 +368,7 @@ export function Legacy({
   follow: (i: number) => void;
 }) {
   const state = v.world!.state;
+  if (state.guild) return <Roster v={v} follow={follow} />;
   return (
     <div className="atlas">
       <div className="strip">
@@ -540,7 +546,13 @@ export function Floating({
       {enabled && (
         <div className="dock">
           <div className="rail">
-            <b>方寸仙土</b>
+            <button
+              className="crossing"
+              onClick={() => command("theme", v.fantasy ? 0 : 1)}
+              title="保存并切换世界观"
+            >
+              {v.fantasy ? "去方寸仙土" : "去星桥纪行"}
+            </button>
             <button
               title="上一处"
               onClick={() =>
@@ -622,7 +634,11 @@ export function Floating({
               </>
             ) : tools ? (
               <>
-                <Roles v={v} command={command} />
+                {v.fantasy ? (
+                  <b>本月委托 · {v.quest}</b>
+                ) : (
+                  <Roles v={v} command={command} />
+                )}
                 <Orders
                   desktop
                   key={[v.seed, v.region, land?.era].join("-")}
@@ -651,7 +667,8 @@ export function Floating({
                 {d ? (
                   <>
                     <strong>
-                      {d.name} · {rank(d)} · {d.life?.away ? "历练" : d.task}
+                      {d.name} · {v.fantasy ? d.life?.office : rank(d)} ·{" "}
+                      {d.life?.away ? "历练" : d.task}
                     </strong>
                     {camera.track !== null && d.life && (
                       <button

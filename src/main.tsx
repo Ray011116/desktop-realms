@@ -68,6 +68,12 @@ function App() {
   useEffect(() => {
     setCamera(home);
   }, [view?.seed, view?.region, view?.world?.state.land?.era]);
+  useEffect(() => {
+    setCamera(home);
+    setPending(null);
+    setSettings(false);
+    setTab("观山");
+  }, [view?.fantasy]);
   const focusedUid =
     camera.track === null
       ? null
@@ -140,12 +146,22 @@ function App() {
       value,
       target,
       seed: view.seed,
+      fantasy: !!view.fantasy,
       era: view.world?.state.land?.era,
     }).catch((e) => setError(String(e)));
   };
   if (overlay)
-    return <Floating v={view} act={act} command={command} error={error} />;
+    return (
+      <Floating
+        key={String(view.fantasy)}
+        v={view}
+        act={act}
+        command={command}
+        error={error}
+      />
+    );
   const land = view.world?.state.land;
+  const star = !!view.fantasy;
   const save = (patch: Partial<Preferences>) => act("save", { ...p, ...patch });
   const status = view.hidden
     ? "已隐藏"
@@ -160,7 +176,7 @@ function App() {
     ["lowPower", "省电模式", "穿透时 12 帧降至 4 帧，交互时 24 帧降至 8 帧"],
   ] as const;
   return (
-    <main>
+    <main className={star ? "stars" : ""} key={String(star)}>
       <header>
         <div className="brand">
           <b className="seal">
@@ -170,9 +186,25 @@ function App() {
           </b>
           <div>
             <h1>桌上仙山</h1>
-            <small>方寸仙土 · {land?.name ?? "观山"}　1.0</small>
+            <small>
+              {star ? "星桥纪行" : "方寸仙土"} · {land?.name ?? "观山"}　1.0
+            </small>
           </div>
         </div>
+        {native && (
+          <div role="group" className="worlds" aria-label="世界观">
+            {["方寸仙土", "星桥纪行"].map((name, i) => (
+              <button
+                key={name}
+                aria-pressed={i === Number(star)}
+                onClick={() => command("theme", i)}
+                title="保存当前世界，接续另一世界的最后一档"
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="actions">
           <span
             className={
@@ -189,10 +221,22 @@ function App() {
             {settings ? "返回观山" : "桌面设置"}
           </button>
           <button onClick={() => act("pause")}>
-            {view.paused ? "继续仙山" : "暂停仙山"}
+            {star
+              ? view.paused
+                ? "继续世界"
+                : "暂停世界"
+              : view.paused
+                ? "继续仙山"
+                : "暂停仙山"}
           </button>
           <button onClick={() => act("toggle")}>
-            {view.hidden ? "显示仙山" : "隐藏仙山"}
+            {star
+              ? view.hidden
+                ? "显示桌景"
+                : "隐藏桌景"
+              : view.hidden
+                ? "显示仙山"
+                : "隐藏仙山"}
           </button>
         </div>
       </header>
@@ -247,9 +291,13 @@ function App() {
       )}
       {land && !settings && (
         <div className="identity">
-          <Roles v={view} command={command} />
+          {!star && <Roles v={view} command={command} />}
           {view.role === "观察" ? (
-            <small>在宗门或分峰点掌门任职 · 天道可指定赐丹对象</small>
+            <small>
+              {star
+                ? "本月委托 · " + view.quest
+                : "在宗门或分峰点掌门任职 · 天道可指定赐丹对象"}
+            </small>
           ) : (
             <Orders
               key={[view.seed, view.region, land.era].join("-")}
@@ -398,7 +446,7 @@ function App() {
                     停止跟随
                   </button>
                 ) : (
-                  <small>拖动山景或按 ← → 游览，点弟子跟随</small>
+                  <small>拖动山景或按 ← → 游览，点人物跟随</small>
                 )}
                 {native && (
                   <div className="rates" aria-label="世界速度">
@@ -463,7 +511,7 @@ function App() {
       <footer>
         <span>
           {native
-            ? "托盘可切换交互。收起面板后世界继续运转。"
+            ? "托盘可切换交互。收起后只推进当前世界。"
             : "仅预览画面，桌面功能请在 Windows 客户端体验。"}
         </span>
         <div className="actions">

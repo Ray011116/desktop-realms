@@ -5,7 +5,8 @@ use std::path::Path;
 
 pub fn open(path: &Path) -> Result<(Connection, Preferences), Box<dyn std::error::Error>> {
     let db = Connection::open(path)?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id=1), json TEXT NOT NULL);")?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS session (id INTEGER PRIMARY KEY CHECK(id=1),fantasy INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id=1), json TEXT NOT NULL);")?;
     let raw: Option<String> = db
         .query_row("SELECT json FROM settings WHERE id=1", [], |r| r.get(0))
         .optional()?;
@@ -62,6 +63,13 @@ pub fn decode(data: &str, seed: u32) -> Result<Save, String> {
     Ok(w)
 }
 pub fn read_world(db: &Connection) -> Result<Save, Box<dyn std::error::Error>> {
+    resume(db, false, 7102)
+}
+pub fn resume(
+    db: &Connection,
+    fantasy: bool,
+    first_seed: u32,
+) -> Result<Save, Box<dyn std::error::Error>> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS worlds(id TEXT PRIMARY KEY,json TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS soil(seed INTEGER PRIMARY KEY,json TEXT NOT NULL);
@@ -72,7 +80,14 @@ pub fn read_world(db: &Connection) -> Result<Save, Box<dyn std::error::Error>> {
         .query_row("SELECT seed FROM current_soil WHERE id=1", [], |r| r.get(0))
         .optional()?;
     if let Some(seed) = active {
-        return Ok(load_seed(db, seed)?);
+        let saved = load_seed(db, seed)?;
+        if saved.state.fantasy() != fantasy {
+            return Err("存档的世界观不匹配".into());
+        }
+        return Ok(saved);
+    }
+    if fantasy {
+        return Ok(Save::new_campaign(first_seed, true));
     }
     let raw:Option<(String,String)>=db.query_row("SELECT id,json FROM worlds WHERE id IN ('qinglan-3','qinglan-2','qinglan-1') ORDER BY id DESC LIMIT 1",[],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
     let mut save = Save::default();
@@ -110,9 +125,43 @@ pub fn save_world(db: &Connection, w: &Save) -> Result<(), String> {
     };
     result().map_err(|e| e.to_string())
 }
+pub fn selected(db: &Connection) -> rusqlite::Result<bool> {
+    Ok(db
+        .query_row("SELECT fantasy FROM session WHERE id=1", [], |r| r.get(0))
+        .optional()?
+        .unwrap_or(false))
+}
+pub fn select(db: &Connection, fantasy: bool) -> Result<(), String> {
+    db.execute("INSERT OR REPLACE INTO session VALUES(1,?1)", [fantasy])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn isolated_campaigns() {
+        let (a, _) = open(Path::new(":memory:")).unwrap();
+        let (b, _) = open(Path::new(":memory:")).unwrap();
+        let mut x = read_world(&a).unwrap();
+        let mut y = resume(&b, true, 7102).unwrap();
+        for _ in 0..50 {
+            y.advance()
+        }
+        for _ in 0..12 {
+            x.advance()
+        }
+        save_world(&a, &x).unwrap();
+        save_world(&b, &y).unwrap();
+        assert_eq!(x.state.seed, y.state.seed);
+        select(&a, true).unwrap();
+        assert!(selected(&a).unwrap());
+        assert_eq!(resume(&b, true, 0).unwrap(), y);
+        assert_eq!(read_world(&a).unwrap(), x);
+        assert!(resume(&a, true, 0).is_err());
+        let id = crate::checkpoint::keep(&b, &y, "手动").unwrap()[0].id;
+        assert!(crate::checkpoint::restore(&a, &x, id).is_err());
+    }
     #[test]
     fn world_round_trip() {
         let (db, _) = open(Path::new(":memory:")).unwrap();

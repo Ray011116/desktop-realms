@@ -477,3 +477,69 @@
     min-height: 32px;
   }
 }
+.worlds {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  background: #e8e9df;
+  border-radius: 8px;
+}
+.worlds button {
+  padding: 5px 10px;
+  border: 0;
+  font-size: 13px;
+}
+.stars {
+  --jade: #315168;
+  --line: #d6d4c7;
+}
+.stars .identity,
+.stars .navigation {
+  background: #e6ebeb;
+}
+.crossing,
+.rail button.crossing {
+  background: #273f54;
+  color: #f9dda2;
+}
+.dispatch {
+  border-left: 4px solid #dab56c;
+  padding: 10px 14px;
+  background: #213e51;
+  color: #fae7c2;
+}
+.dispatch p {
+  margin: 3px 0;
+}
+.dispatch small {
+  color: #bcd4d3;
+}
+.roster {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 10px 0;
+}
+.roster button {
+  text-align: left;
+  background: #fffdf8;
+}
+.roster button:hover {
+  background: #e5edee;
+}
+.roster em {
+  float: right;
+  color: #9b5238;
+  font-style: normal;
+}
+@media (max-width: 880px) {
+  .roster {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .worlds button {
+    padding: 4px;
+  }
+  .actions button {
+    padding-inline: 6px;
+  }
+}

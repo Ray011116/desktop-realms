@@ -23,6 +23,8 @@ export function Journal({
   const { disciples, water, herbs, pills, events, milestones } = world.state;
   const d = person === null ? undefined : disciples[person];
   const land = world.state.land;
+  const guild = world.state.guild;
+  const member = person === null ? null : guild?.members[person];
   const sites = landmarks(land) ?? places;
   const step = d?.life?.stage ?? 0;
   const span = d?.founded ? ranks?.span[step] : 85 + 2 * (d?.life?.talent ?? 0);
@@ -38,7 +40,29 @@ export function Journal({
   );
   return (
     <section className="journal">
-      {d ? (
+      {guild ? (
+        d && member ? (
+          <div className="personal">
+            <strong>
+              {d.life?.nature} · {d.life?.office}
+            </strong>
+            <span>
+              {d.life?.age} 岁　经验 {member.experience}　疲劳 {member.fatigue}
+              /5
+            </span>
+            <span className="reason">{d.reason}</span>
+          </div>
+        ) : (
+          <div className="resources">
+            <span>公库 {guild.gold} 金</span>
+            <span>龙盟 {guild.pacts}/5</span>
+            <span>
+              小队　{guild.party.map((i) => guild.names[i]).join(" · ")}
+            </span>
+            <span>{20 - (world.tick % 20)} 步后结算</span>
+          </div>
+        )
+      ) : d ? (
         <div className="personal">
           <span>
             {d.life?.office} · {rank(d)} ·{" "}
@@ -94,13 +118,13 @@ export function Journal({
           aria-pressed={mode === "recent"}
           onClick={() => setMode("recent")}
         >
-          {d ? "个人行迹" : "山中近况"}
+          {d ? "个人行迹" : guild ? "公会近况" : "山中近况"}
         </button>
         <button
           aria-pressed={mode === "milestones"}
           onClick={() => setMode("milestones")}
         >
-          修炼纪要
+          {guild ? "冒险纪要" : "修炼纪要"}
         </button>
         {away && away[1] > away[0] && (
           <button
@@ -131,15 +155,17 @@ export function Journal({
       >
         {shown.length === 0 ? (
           <small className="empty">
-            {mode === "away" || location
-              ? "这里暂无符合条件的记录。"
-              : mode === "recent"
-                ? d
-                  ? "近期没有此人的行迹，完成行动后会在这里记录。"
-                  : "静候第一桩山中事。"
-                : d
-                  ? "近期没有此人的修炼纪要。进阶、渡劫或拜师时会留下记录。"
-                  : "近期尚无修炼纪要。"}
+            {guild
+              ? "此处暂无对应记录。"
+              : mode === "away" || location
+                ? "这里暂无符合条件的记录。"
+                : mode === "recent"
+                  ? d
+                    ? "近期没有此人的行迹，完成行动后会在这里记录。"
+                    : "静候第一桩山中事。"
+                  : d
+                    ? "近期没有此人的修炼纪要。进阶、渡劫或拜师时会留下记录。"
+                    : "近期尚无修炼纪要。"}
           </small>
         ) : (
           shown.map((e: Entry, index) => {
