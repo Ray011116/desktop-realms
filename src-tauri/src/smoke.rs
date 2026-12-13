@@ -1,0 +1,200 @@
+//! Opt-in Windows smoke build. Drive this app's own controls with an in-memory database.
+use super::*;
+use std::thread::sleep;
+use windows_sys::Win32::{
+    Foundation::POINT,
+    UI::WindowsAndMessaging::{
+        GetWindowLongW, GetWindowThreadProcessId, WindowFromPoint, GWL_EXSTYLE, WS_EX_LAYERED,
+        WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    },
+};
+fn frame(window: &tauri::WebviewWindow) -> Result<String, Box<dyn std::error::Error>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    window.eval_with_callback(
+        r#"(()=>{
+            let c=document.querySelector('canvas[data-ready]');
+            let bytes=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            return bytes.reduce((sum,x)=>Math.imul(31,sum)+x|0,0);
+        })()"#,
+        move |s| {
+            let _ = tx.send(s);
+        },
+    )?;
+    Ok(rx.recv_timeout(Duration::from_secs(2))?)
+}
+fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let mountain = app.get_webview_window("mountain").unwrap();
+    let panel = app.get_webview_window("panel").unwrap();
+    let wait = |predicate: fn(&View) -> bool| -> Result<(), String> {
+        for _ in 0..60 {
+            if predicate(&snapshot(app.clone())) {
+                return Ok(());
+            }
+            sleep(Duration::from_millis(100));
+        }
+        Err("UI response timeout".into())
+    };
+    let click = |name: &str| {
+        app.get_webview_window("panel").unwrap().eval(format!("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.startsWith('{name}'))?.click()"))
+    };
+    let call = |id: &'static str| {
+        let a = app.clone();
+        app.run_on_main_thread(move || report(&a, action(&a, id)))
+    };
+    for w in [&panel, &mountain] {
+        let mut result = String::new();
+        for _ in 0..30 {
+            let (tx, rx) = std::sync::mpsc::channel();
+            w.eval_with_callback(
+                r#"(()=>{
+        const c=document.querySelector('canvas[data-ready]');
+        if(!c)return document.body.className+' '+document.body.innerText.slice(0,220);
+        const ctx=c.getContext('2d');
+        return [ctx.getImageData(0,0,1,1).data[3],ctx.getImageData(5,131,1,1).data[3]];
+        })()"#,
+                move |s| {
+                    let _ = tx.send(s);
+                },
+            )?;
+            result = rx.recv_timeout(Duration::from_secs(2))?;
+            if result.starts_with('[') {
+                break;
+            }
+            sleep(Duration::from_millis(120));
+        }
+        println!("Webview {}: {}", w.label(), result);
+        if result
+            != if w.label() == "mountain" {
+                "[0,255]"
+            } else {
+                "[255,255]"
+            }
+        {
+            return Err("unexpected canvas or alpha".into());
+        }
+    }
+    click("省电模式")?;
+    wait(|v| v.prefs.low_power)?;
+    println!("WebView2 panel rendered, SQLite + switch IPC OK");
+    click("月色")?;
+    wait(|v| v.prefs.light == "night")?;
+    click("暂停仙山")?;
+    wait(|v| v.paused)?;
+    sleep(Duration::from_millis(300));
+    let still = frame(&mountain)?;
+    sleep(Duration::from_millis(450));
+    if still == "null" || frame(&mountain)? != still {
+        return Err("pause failed".into());
+    }
+    click("隐藏仙山")?;
+    wait(|v| v.hidden)?;
+    if mountain.is_visible()? {
+        return Err("hide failed".into());
+    }
+    click("收起面板")?;
+    wait(|v| !v.panel_open)?;
+    drop(panel);
+    sleep(Duration::from_millis(300));
+    if app.get_webview_window("panel").is_some() || app.tray_by_id("peaks").is_none() {
+        return Err("tray/close failed".into());
+    }
+    call("reset")?;
+    wait(|v| v.panel_open && !v.paused && !v.hidden && !v.prefs.low_power)?;
+    println!("Pause, hide, tray registration, panel restore OK");
+    sleep(Duration::from_millis(1200));
+    let panel = app.get_webview_window("panel").ok_or("panel missing")?;
+    let v = snapshot(app.clone());
+    let l = &v.layout;
+    println!("Layout: {l:?}");
+    let pos = mountain.outer_position()?;
+    let size = mountain.outer_size()?;
+    let handle = mountain.hwnd()?.0;
+    let style = unsafe { GetWindowLongW(handle, GWL_EXSTYLE) } as u32;
+    println!("HWND {pos:?} {size:?} extended styles {style:x}");
+    if !mountain.is_visible()?
+        || pos.x != l.left
+        || pos.y != l.top
+        || size.width != l.width
+        || size.height != l.height
+    {
+        return Err("native dimensions or visibility mismatch".into());
+    }
+    if style & WS_EX_LAYERED == 0 || style & WS_EX_TRANSPARENT == 0 || style & WS_EX_TOPMOST == 0 {
+        return Err("window styles incorrect".into());
+    }
+    let mut pid = 0;
+    unsafe {
+        let hit = WindowFromPoint(POINT {
+            x: l.left + 8,
+            y: l.top + l.height as i32 - 5,
+        });
+        GetWindowThreadProcessId(hit, &mut pid);
+    }
+    if pid == std::process::id() {
+        return Err("mouse blocked by overlay".into());
+    }
+    println!("WindowFromPoint bypasses ridge");
+    if l.screens.iter().any(|d| !d.primary) {
+        panel.eval("(()=>{const el=document.querySelector('#monitor');el.selectedIndex=Array.from(el.options).findIndex((o,i)=>i>0&&!o.text.includes('主屏'));el.dispatchEvent(new Event('change',{bubbles:true}))})()")?;
+        wait(|v| {
+            v.layout
+                .screens
+                .iter()
+                .any(|d| !d.primary && d.id == v.layout.active_monitor)
+        })?;
+        sleep(Duration::from_millis(650));
+        let s = snapshot(app.clone()).layout;
+        let p = mountain.outer_position()?;
+        let size = mountain.outer_size()?;
+        println!("Second display {p:?} {size:?} target {s:?}");
+        if (p.x, p.y, size.width, size.height) != (s.left, s.top, s.width, s.height) {
+            return Err("secondary monitor mismatch".into());
+        }
+        call("reset")?;
+        wait(|v| v.prefs.monitor.is_empty())?;
+    }
+    click("始终置顶")?;
+    wait(|v| !v.prefs.on_top)?;
+    sleep(Duration::from_millis(200));
+    if unsafe { GetWindowLongW(handle, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST != 0 {
+        return Err("topmost not disabled".into());
+    }
+    println!("TOPMOST off OK");
+    click("始终置顶")?;
+    wait(|v| v.prefs.on_top)?;
+    let tick = snapshot(app.clone()).world.tick;
+    click("收起面板")?;
+    wait(|v| !v.panel_open)?;
+    sleep(Duration::from_secs(2));
+    println!("Sampling background operation");
+    let first = frame(&mountain)?;
+    sleep(Duration::from_secs(8));
+    if first == "null" || frame(&mountain)? == first {
+        return Err("background animation stalled".into());
+    }
+    if snapshot(app.clone()).world.tick <= tick + 4 {
+        return Err("background simulation stalled".into());
+    }
+    println!("Background clock OK");
+    Ok(())
+}
+pub fn start(app: AppHandle) {
+    std::thread::spawn(move || {
+        sleep(Duration::from_millis(1700));
+        match check(&app) {
+            Ok(()) => {
+                println!("Native smoke passed");
+                let h = app.clone();
+                app.run_on_main_thread(move || report(&h, action(&h, "exit")))
+                    .unwrap();
+                sleep(Duration::from_secs(5));
+                eprintln!("Exit timed out");
+                app.exit(1)
+            }
+            Err(e) => {
+                eprintln!("Native smoke failed: {e}");
+                app.exit(1)
+            }
+        }
+    });
+}

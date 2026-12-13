@@ -1,0 +1,214 @@
+import { CanvasRenderer, Container, Sprite, Texture } from "pixi.js";
+// Pixi's CSP-compatible implementation replaces dynamic code generation.
+import "pixi.js/unsafe-eval";
+import { landscape, paper, path } from "./paint";
+import { frameRate, night, sceneWidth, type View } from "./model";
+
+function disciple(i: number, step: number) {
+  const { canvas, box, oval } = paper(21, 24);
+  const robe = ["#d95133", "#378d95", "#eca444", "#9164a9", "#8db568"][i],
+    ink = "#162f36";
+  const y = 22 - (step === 1 ? 1 : 0);
+  for (const side of [-1, 1]) box(9 + side * (step + 1), 20, 2, 3, ink);
+  box(6, y - 9, 9, 8, ink);
+  box(7, y - 9, 7, 7, robe);
+  box(7, y - 8, 2, 3, "#fff1c2");
+  box(10, y - 6, 2, 4, "#ffe7bf");
+  box(5, y - 9, 3, 5, robe);
+  box(13, y - 9, 3, 5, robe);
+  box(6, y - 5, 9, 1, ink);
+  box(5, y - 17, 10, 8, ink);
+  box(7, y - 18, 7, 10, ink);
+  box(8, y - 14, 7, 5, "#ffd599");
+  box(13, y - 13, 1, 2, ink);
+  box(10, y - 11, 2, 1, "#fc9068");
+  box(8, y - 21, 4, 3, ink);
+  box(7, y - 18, 7, 1, robe);
+  if (i === 0) {
+    oval(10, y - 16, 8, 1, "#b76a35");
+    oval(10, y - 18, 5, 2, "#efbc65");
+  }
+  if (i === 1 || i === 3) {
+    box(4, y - 14, 2, 9, ink);
+    box(2, y - 17, 5, 1, robe);
+  }
+  if (i === 2) {
+    box(3, y - 10, 4, 8, "#8e512c");
+    box(2, y - 10, 5, 2, "#dfaa6d");
+    box(3, y - 13, 2, 3, "#75a750");
+  }
+  if (i === 4) box(12, y - 17, 3, 2, "#ffe98a");
+  return canvas;
+}
+
+function sprite(canvas: HTMLCanvasElement) {
+  const tex = Texture.from(canvas, true);
+  tex.source.scaleMode = "nearest";
+  return new Sprite(tex);
+}
+
+function stageFor(width: number, dark: boolean, overlay: boolean) {
+  const stage = new Container();
+  const center = Math.round(width / 2) - 320;
+  stage.addChild(sprite(landscape(width, dark, overlay)));
+  const { canvas, ctx, box, line, oval } = paper(width, 132);
+  const fx = stage.addChild(sprite(canvas));
+  const people = Array.from({ length: 5 }, (_, i) => {
+    const frames = [0, 1, 2].map((s) => sprite(disciple(i, s)));
+    frames.forEach((p) => {
+      p.anchor.set(0.5, 1);
+      stage.addChild(p);
+    });
+    return frames;
+  });
+  const ink = "#142f36";
+  function draw(t: number, world: View["world"], progress: number) {
+    ctx.clearRect(0, 0, width, 132);
+    for (let j = 0; j < width / 135; j++) {
+      const x = ((j * 148 + t * (2 + j * 0.41)) % (width + 172)) - 100,
+        y = 54 + (j % 5) * 8;
+      oval(x, y, 45, 1, dark ? "#aeccd740" : "#fffbde82");
+      oval(x + 16, y - 2, 16, 1, dark ? "#aeccd740" : "#fffbde82");
+    }
+    for (let i = 0; i < 3; i++) {
+      const x = ((t * 10 + i * 14 + width * 0.3) % (width + 100)) - 48,
+        y = 23 + Math.round(5 * Math.sin(x / 39)) + (i % 2) * 5;
+      const k = Math.round(3 * Math.sin(t * 4 + i));
+      line(x - 5, y + k, x, y, ink);
+      line(x, y, x + 5, y + k, ink);
+      box(x - 1, y, 4, 1, "#fffbda");
+    }
+    ctx.save();
+    ctx.translate(center, 0);
+    for (let i = 0; i < 8; i++) {
+      const f = (i * 4 + t * 5) % 32;
+      box(
+        407 + f * 0.32 + Math.sin(f / 5) * 2,
+        86 - f,
+        3 + f * 0.24,
+        2,
+        "#ffffff66",
+      );
+    }
+    for (const x of [222, 576]) {
+      const y = path(x) + 3;
+      box(x - 1, y, 13, 48, "#527e85");
+      box(x + 2, y, 4, 48, "#bce0da");
+      for (let j = 0; j < 19; j++)
+        box(
+          x + ((j * 7) % 11),
+          y + ((j * 13 + t * 19) % 40),
+          1,
+          5,
+          "#effce4aa",
+        );
+    }
+    if (dark)
+      for (let i = 0; i < width / 17; i++) {
+        const x = ((i * 137 + Math.sin(t + i) * 6) % width) - center;
+        box(x, path(x) - 9 + Math.sin(t + i * 0.2) * 8, 1, 1, "#ffdb84");
+      }
+    ctx.restore();
+    fx.texture.source.update();
+    // Browser-only preview paths. In Tauri, both windows follow the same Rust clock.
+    const routes = [
+      [124, 35],
+      [234, 54],
+      [335, 62],
+      [460, 28],
+      [548, 44],
+    ];
+    people.forEach((frames, i) => {
+      const phase = t * (0.16 + i * 0.019) + i * 1.7;
+      const d = world?.state.disciples[i];
+      const dx = d ? d.target - d.x : 0;
+      const x = Math.round(
+        d
+          ? d.x + Math.max(-8, Math.min(8, dx)) * progress
+          : routes[i][0] + Math.sin(phase) * routes[i][1],
+      );
+      const walking = d ? dx !== 0 : Math.abs(Math.cos(phase)) > 0.23;
+      const f = walking ? Math.round(1 + Math.cos(t * 9 + i)) : 0;
+      frames.forEach((p, j) => (p.visible = j === f));
+      const actor = frames[f];
+      actor.scale.x = (d ? dx : Math.cos(phase)) >= 0 ? 1 : -1;
+      const seated = d && !walking && d.task === "打坐";
+      actor.scale.y = seated ? 0.8 : 1;
+      actor.position.set(center + x, path(x) + (seated ? -6 : 2));
+    });
+  }
+  return { stage, draw };
+}
+
+export async function createScene(
+  canvas: HTMLCanvasElement,
+  overlay: boolean,
+  initial: View,
+) {
+  const renderer = new CanvasRenderer();
+  await renderer.init({
+    canvas,
+    width: 1,
+    height: 132,
+    backgroundAlpha: 0,
+    antialias: false,
+    roundPixels: true,
+  });
+  let scene: ReturnType<typeof stageFor> | undefined;
+  let key = "",
+    t = 0,
+    last = performance.now(),
+    tickStart = last,
+    timer: number | undefined,
+    state = initial;
+  function tick() {
+    window.clearTimeout(timer);
+    const now = performance.now();
+    const fps = document.hidden ? 0 : frameRate(state, overlay);
+    if (fps) t += Math.min(0.2, (now - last) / 1000);
+    last = now;
+    const width = sceneWidth(canvas.clientWidth, canvas.clientHeight);
+    const dark = night(state.prefs.light, new Date().getHours());
+    const next = width + "-" + dark;
+    if (!scene || key !== next) {
+      scene?.stage.destroy({
+        children: true,
+        texture: true,
+        textureSource: true,
+      });
+      renderer.resize(width, 132);
+      scene = stageFor(width, dark, overlay);
+      key = next;
+    }
+    scene.draw(t, state.world, Math.min(1, (now - tickStart) / 1000));
+    renderer.render(scene.stage);
+    canvas.dataset.ready = "true";
+    if (fps) timer = window.setTimeout(tick, 1000 / fps);
+  }
+  const resize = new ResizeObserver(tick);
+  resize.observe(canvas);
+  document.addEventListener("visibilitychange", tick);
+  tick();
+  return {
+    update(v: View) {
+      if (v.world?.tick !== state.world?.tick) tickStart = performance.now();
+      const still =
+        frameRate(v, overlay) === 0 && frameRate(state, overlay) === 0;
+      const sameLight = state.prefs.light === v.prefs.light;
+      state = v;
+      if (still && sameLight) return;
+      tick();
+    },
+    destroy() {
+      window.clearTimeout(timer);
+      resize.disconnect();
+      document.removeEventListener("visibilitychange", tick);
+      scene?.stage.destroy({
+        children: true,
+        texture: true,
+        textureSource: true,
+      });
+      renderer.destroy(false);
+    },
+  };
+}
