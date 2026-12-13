@@ -6,6 +6,7 @@ import "./style.css";
 import { Landscape, Navigation } from "./Landscape";
 import { Journal } from "./Journal";
 import { Stories } from "./Stories";
+import { Guide } from "./Guide";
 import { Atlas, Floating, Legacy, Roles, Orders } from "./Territory";
 import { robes, landmarks, type Command } from "./model";
 import { home, locate, type Camera } from "./camera";
@@ -72,6 +73,9 @@ function App() {
       ? null
       : view?.world?.state.disciples[camera.track]?.life?.uid;
   const tracked = React.useRef<number | null | undefined>(null);
+  useEffect(() => {
+    tracked.current = null;
+  }, [view?.seed, view?.region]);
   useEffect(() => {
     if (
       tracked.current != null &&
@@ -166,7 +170,7 @@ function App() {
           </b>
           <div>
             <h1>桌上仙山</h1>
-            <small>方寸仙土 · {land?.name ?? "观山"}</small>
+            <small>方寸仙土 · {land?.name ?? "观山"}　1.0</small>
           </div>
         </div>
         <div className="actions">
@@ -363,6 +367,7 @@ function App() {
               save({ anchor });
             }}
           />
+          {land && <Guide view={view} />}
           <div className="observe">
             <div className="observeHead">
               <h2>

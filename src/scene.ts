@@ -87,6 +87,23 @@ function stageFor(
     let focusLift = 0;
     const hits: Focus[] = [];
     ctx.clearRect(0, 0, width, 132);
+    // Calendar particles share the scene clock and stop with the renderer.
+    const season = Math.floor((world?.tick ?? 0) / 60) % 4;
+    const shades = ["#ffbdc5", "#dbffa1", "#f9a242", "#f5ffff"];
+    const height = season === 1 ? 34 : 104;
+    for (let k = 0; k < Math.min(42, width / 52); k++) {
+      const x =
+        (k * 139 + Math.sin(t + k) * 6 + t * (season === 3 ? 3 : 7)) % width;
+      const y = (k * 433 + t * (season === 1 ? 4 : 9)) % height;
+      box(
+        x,
+        season === 1 ? 90 - y : y,
+        season === 1 ? 1 : 2,
+        season === 3 ? 2 : 1,
+        shades[season],
+      );
+      if (season === 0 || season === 2) box(x + 1, y + 1, 1, 1, shades[season]);
+    }
     for (let j = 0; j < width / 135; j++) {
       const x = ((j * 148 + t * (2 + j * 0.41)) % (width + 172)) - 100,
         y = 54 + (j % 5) * 8;

@@ -57,6 +57,7 @@ fn snapshot(app: AppHandle) -> View {
 }
 #[derive(Serialize, Clone)]
 struct Projected<'a> {
+    links: Vec<WatchLink<'a>>,
     points: &'a [checkpoint::Point],
     #[serde(flatten)]
     view: &'a View,
@@ -71,6 +72,12 @@ struct Projected<'a> {
     region: usize,
     watches: &'a [qinglan::chronicle::Watch],
     watching: Vec<u32>,
+}
+#[derive(Serialize, Clone)]
+struct WatchLink<'a> {
+    region: usize,
+    uid: u32,
+    name: &'a str,
 }
 #[derive(Serialize, Clone)]
 struct RegionView<'a> {
@@ -97,6 +104,19 @@ fn project(v: &View, desktop: bool) -> Projected<'_> {
     use qinglan::cultivation::*;
     let brief = desktop && !v.interactive;
     Projected {
+        links: if desktop && v.interactive {
+            r.watches
+                .iter()
+                .filter(|w| w.end.is_none())
+                .map(|w| WatchLink {
+                    region: w.region,
+                    uid: w.uid,
+                    name: &w.name,
+                })
+                .collect()
+        } else {
+            vec![]
+        },
         points: if desktop { &[] } else { &v.points },
         view: v,
         watches: if desktop { &[] } else { &r.watches },

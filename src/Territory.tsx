@@ -3,6 +3,7 @@ import { rank, type View, type Command, landmarks, dormant } from "./model";
 import { Landscape } from "./Landscape";
 import { home, locate, type Camera } from "./camera";
 import "./territory.css";
+import { season } from "./Guide";
 
 type Props = { v: View; command: Command };
 export function Roles({ v, command }: Props) {
@@ -461,6 +462,12 @@ export function Floating({
   const [camera, setCamera] = useState<Camera>(() => locate(v.prefs.anchor, 1));
   const [hover, setHover] = useState<number | null>(null);
   const [tools, setTools] = useState(false);
+  const [links, setLinks] = useState(false);
+  const [pending, setPending] = useState<{
+    region: number;
+    uid: number;
+    seed?: number;
+  } | null>(null);
   const [page, setPage] = useState(0);
   useEffect(() => {
     setCamera(locate(v.prefs.anchor, 1));
@@ -471,14 +478,32 @@ export function Floating({
     if (!v.interactive) {
       setHover(null);
       setTools(false);
+      setLinks(false);
+      setPending(null);
     }
   }, [v.interactive]);
   const world = v.world;
   const ds = world?.state.disciples ?? [];
+  useEffect(() => {
+    if (!pending || pending.region !== v.region) return;
+    if (pending.seed === v.seed) {
+      const i = ds.findIndex((d) => d.life?.uid === pending.uid);
+      if (i >= 0) {
+        setCamera({ ...home, zoom: 2, track: i });
+        setHover(null);
+        setPage(0);
+      }
+    }
+    setPending(null);
+    setLinks(false);
+  }, [v.region, pending, v.seed]);
   const target = camera.track === null ? undefined : ds[camera.track];
   const previous = React.useRef<{ index: number | null; uid?: number }>({
     index: null,
   });
+  useEffect(() => {
+    previous.current = { index: null };
+  }, [v.seed, v.region]);
   useEffect(() => {
     if (
       camera.track !== null &&
@@ -507,6 +532,7 @@ export function Floating({
     setPage(0);
     setHover(null);
     setTools(false);
+    setLinks(false);
   };
   const enabled = !!v.interactive;
   return (
@@ -536,6 +562,15 @@ export function Floating({
               ›
             </button>
             <button onClick={() => jump(home)}>全景</button>
+            <button
+              aria-pressed={links}
+              onClick={() => {
+                setLinks(!links);
+                setTools(false);
+              }}
+            >
+              牵挂
+            </button>
             {landmarks(land)?.map((s) => (
               <button key={s.kind} onClick={() => jump(locate(s.x))}>
                 {s.name}
@@ -546,7 +581,13 @@ export function Floating({
             >
               {camera.zoom}×
             </button>
-            <button aria-pressed={tools} onClick={() => setTools(!tools)}>
+            <button
+              aria-pressed={tools}
+              onClick={() => {
+                setTools(!tools);
+                setLinks(false);
+              }}
+            >
               身份 · {v.role} / 操作
             </button>
             <button onClick={() => act("pause")}>
@@ -560,6 +601,25 @@ export function Floating({
           <div className="rail">
             {error ? (
               <span role="alert">{error}</span>
+            ) : links ? (
+              <>
+                <b>前往跟随</b>
+                {v.links?.length ? (
+                  v.links.map((a) => (
+                    <button
+                      key={a.region + "." + a.uid}
+                      onClick={() => {
+                        setPending({ ...a, seed: v.seed });
+                        if (a.region !== v.region) command("visit", a.region);
+                      }}
+                    >
+                      {a.name} · {v.map![a.region].name}
+                    </button>
+                  ))
+                ) : (
+                  <small>跟随后点「关注」，就能从此处跨地查看。</small>
+                )}
+              </>
             ) : tools ? (
               <>
                 <Roles v={v} command={command} />
@@ -634,6 +694,9 @@ export function Floating({
           <div className="plaque" aria-label="桌面当前区域">
             <span>{land.kind}</span>
             {land.name}
+            <em>
+              {season(world!.tick)} · {Math.floor(world!.tick / 240) + 1}年
+            </em>
           </div>
         )}
         <Landscape

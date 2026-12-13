@@ -95,6 +95,12 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("follow failed {status}").into());
     }
     println!("Follow + journal OK");
+    click("关注")?;
+    wait(|v| v.world.state.watches.len() == 1)?;
+    click("牵挂")?;
+    sleep(Duration::from_millis(200));
+    click("前往跟随")?;
+    sleep(Duration::from_millis(180));
     click("10 倍")?;
     wait(|v| v.speed == 10)?;
     let before = snapshot(app.clone()).world.tick;
@@ -219,8 +225,23 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     }
     desk(".rail [title=下一处]")?;
     wait(|v| v.desktop_area == 1 && v.area == 0)?;
-    desk(".rail [title=上一处]")?;
+    sleep(Duration::from_millis(160));
+    mountain.eval("Array.from(document.querySelectorAll('.rail button')).find(b=>b.textContent==='牵挂').click()")?;
+    sleep(Duration::from_millis(200));
+    desk(".rail:nth-child(2) button")?;
     wait(|v| v.desktop_area == 0)?;
+    sleep(Duration::from_millis(220));
+    let (tx, rx) = std::sync::mpsc::channel();
+    mountain.eval_with_callback(
+        "document.querySelector('.rail:nth-child(2)').innerText.includes('取消跟随')",
+        move |s| {
+            let _ = tx.send(s);
+        },
+    )?;
+    if rx.recv_timeout(Duration::from_secs(2))? != "true" {
+        return Err("remote follow failed".into());
+    }
+    println!("Cross-region watch follow OK");
     let desk_click = |name: &str| {
         mountain.eval(format!("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('{name}'))?.click()"))
     };

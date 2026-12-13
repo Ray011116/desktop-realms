@@ -162,6 +162,18 @@ impl Qinglan {
 mod tests {
     use super::*;
     #[test]
+    fn old_teachers_are_resolved_only_when_unique() {
+        let mut r = Qinglan::generate(Land::new(12, 0, false));
+        let teacher = r.disciples[0].name.clone();
+        r.disciples[4].life.master = teacher.clone();
+        r.migrate_society(0);
+        assert_eq!(r.disciples[4].life.mentor, 1);
+        r.disciples[1].name = teacher.clone();
+        r.disciples[3].life.master = teacher;
+        r.migrate_society(0);
+        assert_eq!(r.disciples[3].life.mentor, 0);
+    }
+    #[test]
     fn succession_severs_bonds_and_transfers_office() {
         let mut r = Qinglan::generate(Land::new(7, 0, false));
         r.offices(0);

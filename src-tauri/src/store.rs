@@ -51,13 +51,13 @@ pub fn decode(data: &str, seed: u32) -> Result<Save, String> {
         w.ruleset_version = 2;
     }
     if w.ruleset_id == "fangcun" && w.ruleset_version == 2 {
+        for region in &mut w.state.regions {
+            region.migrate_society(w.tick);
+        }
         w.ruleset_version = 3;
     }
     if w.state.seed != seed || !w.compatible() || !w.state.valid() {
         return Err("存档不兼容，未覆盖原数据".into());
-    }
-    for region in &mut w.state.regions {
-        region.offices(w.tick)
     }
     Ok(w)
 }

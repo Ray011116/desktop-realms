@@ -57,6 +57,27 @@ impl Life {
     }
 }
 impl Qinglan {
+    // Version 2 stored master names only. Do not guess between namesakes or
+    // attach a historical teacher to a later occupant of the same slot.
+    pub fn migrate_society(&mut self, tick: u64) {
+        for i in 0..self.disciples.len() {
+            let d = &self.disciples[i];
+            if d.life.mentor != 0
+                || d.life.master.is_empty()
+                || self.retired.iter().any(|r| r.name == d.life.master)
+            {
+                continue;
+            }
+            let mut candidates = self
+                .disciples
+                .iter()
+                .filter(|m| m.life.uid < d.life.uid && m.name == d.life.master);
+            if let (Some(m), None) = (candidates.next(), candidates.next()) {
+                self.disciples[i].life.mentor = m.life.uid;
+            }
+        }
+        self.offices(tick);
+    }
     pub fn valid(&self) -> bool {
         (if self.land.dormant() {
             self.disciples.is_empty()
@@ -192,11 +213,7 @@ impl Qinglan {
             .disciples
             .iter()
             .enumerate()
-            .find(|(i, d)| {
-                *i != index
-                    && (d.life.mentor == source.life.uid
-                        || (d.life.mentor == 0 && d.life.master == source.name))
-            })
+            .find(|(i, d)| *i != index && d.life.mentor == source.life.uid)
             .map(|(i, _)| i);
         let relic = if source.life.relic.is_empty() {
             format!("{}的手札", source.name)

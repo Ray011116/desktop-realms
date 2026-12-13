@@ -62,6 +62,55 @@
   border: 1px solid #ebb579;
   color: #fff6d9;
 }
+.plaque em {
+  font: 12px "Microsoft YaHei UI";
+  color: #d8dcbb;
+  letter-spacing: 0;
+  border-left: 1px solid #cbae70;
+  padding-left: 7px;
+}
+.guide {
+  margin: 5px 4.5%;
+  color: #5b725e;
+  font-size: 12px;
+}
+.guide .intro {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.guide .intro button {
+  margin-left: auto;
+  padding: 2px 7px;
+  color: #8e412b;
+  font-size: 12px;
+}
+.guide strong {
+  color: var(--jade);
+}
+.guide .steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  padding: 10px 14px;
+  background: #edf0e2;
+  border-left: 3px solid #347162;
+  line-height: 1.65;
+}
+.steps b {
+  display: block;
+  color: #174d42;
+  font-size: 13px;
+}
+.guide:not(.expanded) strong {
+  display: none;
+}
+@media (max-width: 720px) {
+  .guide .steps {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+}
 .identity {
   margin: 0 4.5% 4px;
   display: flex;
