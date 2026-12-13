@@ -1,0 +1,91 @@
+.journal {
+  font-size: 13px;
+}
+.journalBar,
+.personal {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.personal,
+.journal .resources {
+  padding: 10px 0;
+  min-height: 42px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.reason {
+  color: #925132;
+}
+.journalBar {
+  border-top: 1px solid var(--line);
+  padding: 5px 0;
+  gap: 4px;
+}
+.journalBar small {
+  margin-left: auto;
+}
+.journalBar button {
+  padding: 3px 9px;
+  border: none;
+}
+.entries {
+  max-height: clamp(72px, calc(74vh - 395px), 210px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #b9c5bb transparent;
+}
+.entries button {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 74px 58px 1fr 56px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px dotted var(--line);
+}
+.entries time,
+.empty {
+  font-size: 12px;
+  color: #677c72;
+}
+.empty {
+  padding: 9px;
+}
+.entries button.milestone {
+  color: #a34b22;
+}
+.entries button small {
+  text-align: right;
+}
+@media (max-height: 620px) {
+  .vista {
+    height: max(100px, calc(100vh - 448px));
+  }
+  .observe {
+    margin-block: 6px;
+  }
+  .personal {
+    font-size: 12px;
+    gap: 8px;
+  }
+  .members button {
+    padding: 4px 0;
+  }
+  .observeHead {
+    margin-bottom: 4px;
+  }
+  .journal .resources,
+  .personal {
+    padding-block: 5px;
+    min-height: 30px;
+  }
+  .journalBar {
+    padding-block: 3px;
+  }
+  .entries {
+    max-height: 62px;
+  }
+}

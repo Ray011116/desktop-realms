@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 pub trait Rules {
     const ID: &'static str;
     const VERSION: u32;
-    fn advance(&mut self);
+    fn advance(&mut self, tick: u64);
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -26,8 +26,8 @@ impl<R: Rules + Default> Default for World<R> {
 }
 impl<R: Rules> World<R> {
     pub fn advance(&mut self) {
-        self.state.advance();
-        self.tick += 1
+        self.tick += 1;
+        self.state.advance(self.tick);
     }
     pub fn compatible(&self) -> bool {
         self.ruleset_id == R::ID && self.ruleset_version == R::VERSION

@@ -1,0 +1,95 @@
+import React, { useState } from "react";
+import type { View, Entry } from "./model";
+import { places } from "./camera";
+import "./journal.css";
+
+export function Journal({
+  world,
+  person,
+  visit,
+}: {
+  world: NonNullable<View["world"]>;
+  person: number | null;
+  visit: (x: number) => void;
+}) {
+  const [mode, setMode] = useState<"recent" | "milestones">("recent");
+  const { disciples, water, herbs, pills, events, milestones } = world.state;
+  const d = person === null ? undefined : disciples[person];
+  const shown = (
+    mode === "recent"
+      ? [...milestones, ...events].sort((a, b) => b.tick - a.tick)
+      : milestones
+  ).filter((e) => person === null || e.who === person);
+  return (
+    <section className="journal">
+      {d ? (
+        <div className="personal">
+          <span>
+            炼气{d.level}层　{d.level >= 9 ? "圆满" : d.progress + " / 100"}
+          </span>
+          <span>精力　{d.energy} / 4</span>
+          <span className="reason" title="出发时的决定">
+            {d.reason || "接续旧档，完成当前行动后开始记录缘由。"}
+          </span>
+        </div>
+      ) : (
+        <div className="resources">
+          <span>田水　{water} / 6</span>
+          <span>药材　{herbs} 株</span>
+          <span>成丹　{pills} 枚</span>
+        </div>
+      )}
+      <div className="journalBar">
+        <button
+          aria-pressed={mode === "recent"}
+          onClick={() => setMode("recent")}
+        >
+          {d ? "个人行迹" : "山中近况"}
+        </button>
+        <button
+          aria-pressed={mode === "milestones"}
+          onClick={() => setMode("milestones")}
+        >
+          修炼纪要
+        </button>
+        <small>点记录回到事发地</small>
+      </div>
+      <div className="entries" key={mode} tabIndex={0} aria-label="行动记录">
+        {shown.length === 0 ? (
+          <small className="empty">
+            {mode === "recent"
+              ? "静候第一桩山中事。"
+              : "尚无人进阶，修为积满一百即可晋层。"}
+          </small>
+        ) : (
+          shown.map((e: Entry) => {
+            const age = Math.max(0, world.tick - e.tick);
+            const site = places.reduce((a, b) =>
+              Math.abs(a.x - e.site) < Math.abs(b.x - e.site) ? a : b,
+            );
+            return (
+              <button
+                key={e.tick + "-" + e.who + "-" + e.milestone}
+                onClick={() => visit(site.x)}
+                className={e.milestone ? "milestone" : ""}
+              >
+                <time>
+                  {age < 2
+                    ? "刚刚"
+                    : age < 60
+                      ? age + " 秒前"
+                      : age < 3600
+                        ? Math.floor(age / 60) + " 分前"
+                        : Math.floor(age / 3600) + " 时前"}
+                </time>
+                <span>{disciples[e.who].name}</span>
+                <span>{e.text}</span>
+                <small>{site.name} ↗</small>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
+}

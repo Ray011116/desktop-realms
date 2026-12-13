@@ -8,11 +8,29 @@ export interface Preferences {
   hideFullscreen: boolean;
   light: Light;
 }
+export type Entry = {
+  tick: number;
+  who: number;
+  site: number;
+  text: string;
+  milestone: boolean;
+};
 export interface View {
   world?: {
     tick: number;
     state: {
-      disciples: { name: string; x: number; target: number; task: string }[];
+      disciples: {
+        name: string;
+        x: number;
+        target: number;
+        task: string;
+        level: number;
+        progress: number;
+        energy: number;
+        reason: string;
+      }[];
+      events: Entry[];
+      milestones: Entry[];
       water: number;
       herbs: number;
       pills: number;

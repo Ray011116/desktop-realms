@@ -79,7 +79,13 @@ fn change(app: &AppHandle, mut next: View, force: bool) -> Result<(), String> {
     }
     next.revision += 1;
     state.lock().unwrap().view = next.clone();
-    app.emit("scene", &next).map_err(|e| e.to_string())
+    if next.panel_open {
+        app.emit_to("panel", "scene", &next)
+            .map_err(|e| e.to_string())?;
+    }
+    next.world.state.omit_journal();
+    app.emit_to("mountain", "scene", &next)
+        .map_err(|e| e.to_string())
 }
 
 fn panel(app: &AppHandle, open: bool) -> Result<(), String> {

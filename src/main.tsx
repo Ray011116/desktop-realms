@@ -4,6 +4,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { Landscape, Navigation } from "./Landscape";
+import { Journal } from "./Journal";
 import { home, locate, type Camera } from "./camera";
 import { type View, type Preferences } from "./model";
 import "./style.css";
@@ -265,11 +266,12 @@ function App() {
               ))}
             </div>
             {view.world && (
-              <div className="resources">
-                <span>田水　{view.world.state.water} / 6</span>
-                <span>药材　{view.world.state.herbs} 株</span>
-                <span>成丹　{view.world.state.pills} 枚</span>
-              </div>
+              <Journal
+                key={camera.track ?? "all"}
+                world={view.world}
+                person={camera.track}
+                visit={(x) => setCamera(locate(x))}
+              />
             )}
           </div>
         </>

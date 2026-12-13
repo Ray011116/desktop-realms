@@ -73,6 +73,15 @@ fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             return Err("unexpected canvas or alpha".into());
         }
     }
+    click("许照")?;
+    sleep(Duration::from_millis(350));
+    let (tx, rx) = std::sync::mpsc::channel();
+    panel.eval_with_callback("document.querySelector('.observeHead h2')?.textContent+' '+document.querySelector('.journal')?.innerText",move|s|{let _=tx.send(s);})?;
+    let status = rx.recv_timeout(Duration::from_secs(2))?;
+    if !status.contains("跟随 · 许照") || !status.contains("炼气") {
+        return Err(format!("follow failed {status}").into());
+    }
+    println!("Follow + journal OK");
     click("灵田")?;
     sleep(Duration::from_millis(240));
     click("定在桌面")?;
